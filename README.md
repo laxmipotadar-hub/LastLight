@@ -12,6 +12,8 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 
 ## Features
 
+- **Opening cinematic** (about 2 minutes, skippable, played in the game engine): the village at dusk, Mira's goodbye to her father on the pier, the cyclone, Appa leaving to rescue fishermen, the flood, Mira's house collapsing, her plea at the relief camp, Arjun building the head-controlled boat, Captain Leela on the radio, and the launch. 3D characters with faces, blinking eyes and talking mouths, illustrated portraits beside every line, subtitles, and voiced dialogue (browser text-to-speech). Replay it any time from the main menu.
+
 - **A big river valley**: about 1 km of terraced mountains, pine forests and villages with lit windows, cut by winding rivers and lakes you navigate by boat
 - **3 chapters at dusk and night**: First Waters (tutorial), The Debris Field (storm, rain, lightning), and Fog Bank (navigate by sound)
 - **Real waves** that the boat, survivors and debris ride, with foam on the crests
@@ -76,6 +78,8 @@ LastLight/
 ├── js/
 │   ├── main.js         # game flow, gameplay loop, HUD, hands-free menus, calibration
 │   ├── world.js        # Three.js scene: water, sky, effects, shore camp, Mira's boat, level builder
+│   ├── characters.js   # 3D characters with faces, poses and talking, plus SVG portraits
+│   ├── cinematic.js    # the opening story: shots, cameras, captions, dialogue, voices
 │   ├── terrain.js      # river-valley heightmap, rivers and lakes, forest, villages, minimap image
 │   ├── head.js         # webcam head tracking (MediaPipe) + One Euro filter + calibration maths
 │   ├── audio.js        # synthesised sound effects and positional fog whistles

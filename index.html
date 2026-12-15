@@ -70,6 +70,7 @@
     <button class="btn" data-act="continue"><div class="fill"></div><span class="lbl" id="continueLbl">▶ Play</span></button>
     <button class="btn" data-act="chapters"><div class="fill"></div><span class="lbl">🗺 Chapters</span></button>
     <button class="btn" data-act="garage"><div class="fill"></div><span class="lbl">🔧 Arjun's Garage</span></button>
+    <button class="btn" data-act="story"><div class="fill"></div><span class="lbl">🎬 Watch the story</span></button>
   </div>
 </div>
 
@@ -120,6 +121,16 @@
     <button class="btn" data-act="music"><div class="fill"></div><span class="lbl" id="musicLbl">Music: ON</span></button>
   </div>
   <div class="settingRow" id="sensLbl">Sensitivity: 100%</div>
+</div>
+
+<!-- Opening cinematic -->
+<div class="screen" id="sCine">
+  <div class="cineBar top"></div><div class="cineBar bottom"></div>
+  <div id="cineBlack"></div>
+  <div id="cineCaption"></div>
+  <div id="cineTitle">Last <span>Light</span><small>Every rescue matters.</small></div>
+  <div id="cineDialog"><div id="cinePortrait"></div><div class="cineWords"><div id="cineName"></div><div id="cineText"></div></div></div>
+  <div class="row cineSkip"><button class="btn" data-act="skipCine"><div class="fill"></div><span class="lbl">Skip ⏭</span></button></div>
 </div>
 
 <!-- Resume countdown -->

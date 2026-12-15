@@ -9,6 +9,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { sfx } from "./audio.js";
+import { makeCharacter, animateCharacter, setPose } from "./characters.js";
 import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js";
 export { groundH, isWater, MAP };
 export { THREE };
@@ -459,6 +460,7 @@ export const boat = new THREE.Group();
 export const boatVis = new THREE.Group(); boat.add(boatVis); scene.add(boat);
 const engineParts = [], hullPlates = [];
 let searchLight, searchBeam;
+export let miraOnBoat = null;
 {
   const hullShape = new THREE.Shape();
   hullShape.moveTo(0, -3.9); hullShape.quadraticCurveTo(1.45, -2.4, 1.4, 0); hullShape.lineTo(1.32, 2.7); hullShape.lineTo(-1.32, 2.7); hullShape.lineTo(-1.4, 0); hullShape.quadraticCurveTo(-1.45, -2.4, 0, -3.9);
@@ -486,10 +488,7 @@ let searchLight, searchBeam;
   for (let i = 0; i < 2; i++) { const e = add(boatVis, new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.95, 0.7), std(0x3a3f45, { metalness: 0.4, roughness: 0.3 })), i ? 0.85 : -0.85, 1.55, 3.0); e.visible = false; engineParts.push(e); }
   for (const s of [-1, 1]) { const p = add(boatVis, new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 4.6), std(0xb0b8c0, { metalness: 0.8, roughness: 0.25 })), s * 1.47, 0.95, 0.2); p.visible = false; hullPlates.push(p); }
   // Mira: yellow raincoat, hood, Arjun's glowing green head rig
-  add(boatVis, new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.75, 6, 12), std(0xffd21f, { roughness: 0.55 })), 0, 2.35, 2.05);
-  add(boatVis, new THREE.Mesh(new THREE.SphereGeometry(0.31, 16, 12), std(0x8d5a3b)), 0, 3.25, 2.05);
-  add(boatVis, new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), std(0xf2c200)), 0, 3.3, 2.1);
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.05, 8, 24), glow(0x3ddc84, 4)); band.rotation.x = Math.PI / 2; add(boatVis, band, 0, 3.28, 2.05);
+  miraOnBoat = makeCharacter("mira", { scale: 1.2 }); miraOnBoat.rotation.y = Math.PI; add(boatVis, miraOnBoat, 0, 1.44, 2.05); setPose(miraOnBoat, "steer");
   // flag
   add(boatVis, new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2, 6), railMat), 0.6, 3.6, 1.2);
   add(boatVis, new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.5), std(0x3ddc84, { side: THREE.DoubleSide })), 1.0, 4.3, 1.2);
@@ -649,6 +648,7 @@ const debris = [];
 let fpsAcc = 0, fpsN = 0, lowStrike = 0;
 export function updateWorld(dt, t, focus) {
   simT = t; waterUniforms.uTime.value = t;
+  if (miraOnBoat) animateCharacter(miraOnBoat, t, dt);
   water.position.set(Math.round(camera.position.x / WATER_CELL) * WATER_CELL, 0, Math.round(camera.position.z / WATER_CELL) * WATER_CELL);
   sky.position.copy(camera.position); stars.position.copy(camera.position);
   for (const d of debris) d.position.y = waveH(d.position.x, d.position.z, t) + 0.08;
@@ -698,6 +698,10 @@ export function updateWorld(dt, t, focus) {
   if (flashT > 0) { flashT -= dt; flashLight.intensity = (flashT > 0.42 || (flashT < 0.3 && flashT > 0.2)) ? 5 : 0; } else flashLight.intensity = 0;
 }
 window.__lastlightStrike = () => { nextFlash = 0; };   // debug helper for testing
+export function strike() { nextFlash = 0; }
+export function setDockMarkers(v) { for (const f of dockFx) { if (f.a) { f.a.visible = v; f.b.visible = v; f.beam.visible = v; } } }
+export function sparks(p, n = 14) { for (let i = 0; i < n; i++) spray.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 5, 2 + Math.random() * 4, (Math.random() - 0.5) * 5, 0.5 + Math.random() * 0.4, 1, 0.6, 0.15); }
+export { lighthouse, house as makeHouse, std as stdMat, glow as glowMat };
 export function hitFlash(v) { vignette.uniforms.flash.value = Math.max(vignette.uniforms.flash.value, v); }
 
 // Automatic quality fallback: if the game runs below ~28 fps for a while, switch to the light renderer.

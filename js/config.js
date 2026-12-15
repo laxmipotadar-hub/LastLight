@@ -21,11 +21,8 @@ export const LEVELS = [
       fogColor: 0x5f5d72, fogDensity: 0.0026, waterColor: 0x12324a, shallowColor: 0x2f8c8a, rain: 0.65, storm: false, thunder: [28, 55], showSky: true, searchlight: 1, bloom: 0.45, waves: 0.8, stars: 0.55 },
     whistles: false,
     story: [
-      "The cyclone hit Sagarpur at night.",
-      "Appa took his boat out to help the fishermen caught at sea. He never came back.",
-      "Mira lost her hands when the house fell. The rescue teams are overwhelmed.",
-      "Arjun: “With what hands?”   Mira: “Build me something that doesn't need them.”",
-      "Chapter 1: First Waters. Evening falls over the flooded valley. Learn to steer up the river.",
+      "Chapter 1: First Waters. Arjun's rig is ready, and the river is waiting.",
+      "Turn or tilt your head to steer. Bend down to go fast. Open your mouth to stop.",
     ],
     intro: "Turn or tilt your head to steer, Mira. Bend down to go fast, open your mouth to stop. Stay in the white ring to bring someone aboard.",
   },

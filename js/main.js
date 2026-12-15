@@ -7,6 +7,8 @@ import {
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld,
 } from "./world.js";
 
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js";
+
 const $ = (id) => document.getElementById(id);
 
 // ---------------------------------------------------------------- keyboard / mouse input
@@ -14,6 +16,7 @@ const keys = {};
 addEventListener("keydown", (e) => {
   keys[e.key.toLowerCase()] = true;
   if ((e.key === "p" || e.key === "P" || e.key === "Escape") && mode === "play") pause("Paused.");
+  if (e.key === "Escape" && mode === "cinematic") skipCinematic();
   if (e.key === "Enter") { const b = visibleButtons()[0]; if (b) activate(b); }
 });
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
@@ -91,7 +94,7 @@ function drawMinimap() {
 }
 
 // ---------------------------------------------------------------- screens and dwell-to-select buttons
-const screens = ["sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults"];
+const screens = ["sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults", "sCine"];
 function show(id) {
   screens.forEach((s) => $(s).classList.toggle("show", s === id));
   $("hud").style.display = (id === null || id === "sPause" || id === "sCount") ? "block" : "none";
@@ -128,7 +131,9 @@ function activate(btn) {
   const act = btn.dataset.act; if (!act || btn.disabled) return;
   audio(); startLoops(); startMusic(); sfx.select();
   if (act === "startHead") beginHead();
-  else if (act === "startKeys") { settings.useHead = false; openMenu(); }
+  else if (act === "startKeys") { settings.useHead = false; playIntro(openMenu); }
+  else if (act === "story") playIntro(openMenu);
+  else if (act === "skipCine") skipCinematic();
   else if (act === "continue") openChapter(Math.min(save.unlocked, LEVELS.length) - 1);
   else if (act === "chapters") openChapters();
   else if (act === "garage") openGarage();
@@ -190,12 +195,25 @@ function buy(part) {
 }
 
 // ---------------------------------------------------------------- camera start and calibration
+function playIntro(done) {
+  mode = "cinematic"; show("sCine"); $("hud").style.display = "none";
+  playCinematic(() => { startLevel(Math.min(save.unlocked, LEVELS.length) - 1); done(); });
+}
 async function beginHead() {
   mode = "loading"; show("sLoad");
   const fb = setTimeout(() => { $("loadFallback").style.display = "flex"; }, 12000);
-  try { await startHead($("cam")); clearTimeout(fb); settings.useHead = true; startCalib(openMenu); }
-  catch (e) {
-    clearTimeout(fb); $("loadMsg").textContent = "Camera or head tracking could not start.";
+  const starting = startHead($("cam"));
+  // the story plays while the camera and tracking model load
+  playIntro(async () => {
+    show("sLoad");
+    try { await starting; clearTimeout(fb); settings.useHead = true; startCalib(openMenu); }
+    catch (e) { failHead(fb); }
+  });
+  try { await starting; settings.useHead = true; } catch (e) { /* handled after the story */ }
+}
+function failHead(fb) {
+  {
+    clearTimeout(fb); mode = "loading"; show("sLoad"); $("loadMsg").textContent = "Camera or head tracking could not start.";
     $("loadHint").textContent = "Check the camera permission (icon in the address bar) and that no other app is using the camera. You can still play with the keyboard.";
     $("loadFallback").style.display = "flex";
   }
@@ -442,10 +460,11 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   pollHead(now);
   updateWorld(dt, t, boat.position);
-  updateLoops(dt, { speed: game.speed || 0, maxSpeed: game.maxSpeed || 13, playing: mode === "play", rain: level.atmo.rain, storm: level.atmo.storm, waves: level.atmo.waves });
+  updateLoops(dt, { speed: game.speed || 0, maxSpeed: game.maxSpeed || 13, playing: mode === "play", ...(() => { const a = mode === "cinematic" ? cine.atmo : level.atmo; return { rain: a.rain, storm: a.storm, waves: a.waves }; })() });
   if (mode === "play") { updatePlay(dt, t); hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); } }
   else if (mode === "calib") updateCalib(dt);
   else if (mode === "story") updateStory(dt);
+  else if (mode === "cinematic") updateCinematic(dt, t);
   else if (mode === "count") {
     countT -= dt; $("countdown").textContent = Math.max(1, Math.ceil(countT));
     if (countT <= 0) { mode = "play"; show(null); }
@@ -454,7 +473,7 @@ function frame(now) {
     boatVis.position.y = waveH(boat.position.x, boat.position.z, t) - 0.15;
     boatVis.rotation.z = Math.sin(t * 1.7) * 0.04;
   }
-  updateCamera(dt);
+  if (mode !== "cinematic") updateCamera(dt);
   updateCursor(dt);
   const dot = $("headDot");
   const s = settings.useHead ? (head.face ? headSteer() : 0) : keySteer();
