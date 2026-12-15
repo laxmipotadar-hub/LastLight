@@ -5,7 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Last Light: Mira's Rescue</title>
 <meta name="description" content="A 3D rescue game you play with head movement only. Built for Game for Good 2026, AccessQuest track.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -28,7 +36,8 @@
 <!-- Title -->
 <div class="screen show" id="sTitle">
   <h1>Last <span>Light</span></h1>
-  <div class="tag"><b>Mira's Rescue.</b> After the cyclone, Mira steers her rescue boat with nothing but her head. So do you.<br>A 3D game you can play without hands: just a webcam.</div>
+  <div class="kicker">Mira's Rescue</div>
+  <div class="tag"> After the cyclone, Mira steers her rescue boat with nothing but her head. So do you.<br>A 3D game you can play without hands: just a webcam.</div>
   <div class="row">
     <button class="btn" data-act="startHead"><div class="fill"></div><span class="lbl">▶ Play with head tracking</span></button>
     <button class="btn" data-act="startKeys"><div class="fill"></div><span class="lbl">⌨ Keyboard / mouse mode</span></button>

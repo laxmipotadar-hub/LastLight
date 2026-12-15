@@ -17,8 +17,8 @@ export const LEVELS = [
     name: "First Waters",
     people: 3, hazards: 6, rockEvery: 6, crates: 3,
     distress: null,
-    fog: { color: 0x6f8aa3, near: 90, far: 260 },
-    sky: 0x6f8aa3,
+    atmo: { sunElevation: 9, sunAzimuth: 200, turbidity: 3.5, rayleigh: 1.4, exposure: 0.36, sunIntensity: 2.8, hemi: 0.8,
+      fogColor: 0x9fb3c0, fogDensity: 0.0028, waterColor: 0x0a4560, rain: 0, storm: false, showSky: true, searchlight: false, bloom: 0.3 },
     whistles: false,
     story: [
       "The cyclone hit Sagarpur at night.",
@@ -33,8 +33,8 @@ export const LEVELS = [
     name: "The Debris Field",
     people: 8, hazards: 24, rockEvery: 5, crates: 6,
     distress: [85, 150],
-    fog: { color: 0x56708a, near: 70, far: 230 },
-    sky: 0x56708a,
+    atmo: { sunElevation: 3, sunAzimuth: 70, turbidity: 16, rayleigh: 3, exposure: 0.3, sunIntensity: 1.0, hemi: 0.65,
+      fogColor: 0x5c6872, fogDensity: 0.005, waterColor: 0x08303f, rain: 1, storm: true, showSky: true, searchlight: false, bloom: 0.35 },
     whistles: false,
     story: [
       "Appa's last radio call came from the flooded village.",
@@ -47,8 +47,8 @@ export const LEVELS = [
     name: "Fog Bank",
     people: 8, hazards: 20, rockEvery: 2, crates: 4,
     distress: [100, 170],
-    fog: { color: 0x8c979f, near: 6, far: 48 },
-    sky: 0x8c979f,
+    atmo: { sunElevation: 12, sunAzimuth: 150, turbidity: 10, rayleigh: 1, exposure: 0.5, sunIntensity: 0.6, hemi: 1.0,
+      fogColor: 0x8d9aa3, fogDensity: 0.028, waterColor: 0x23424e, rain: 0.25, storm: false, showSky: false, searchlight: true, bloom: 0.6 },
     whistles: true,
     story: [
       "Near the reef, a thick fog rolls in.",

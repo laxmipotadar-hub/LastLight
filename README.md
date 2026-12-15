@@ -49,7 +49,14 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 
 ## Tech
 
-- **Three.js** for the 3D world (animated low-poly sea, boat, people, hazards, shore camp)
+- **Three.js** for the 3D world, with high-end real-time graphics:
+  - a **reflective ocean** (three.js Water shader) with a procedurally generated normal map, so no image files are needed
+  - a **physically based sky** with a sun position per chapter, used as an environment map for reflections
+  - **post-processing**: bloom for beacons, lanterns and fires, ACES filmic tone mapping, a vignette and a red damage flash
+  - **weather**: rain, lightning with thunder in the storm chapter, and dense fog with a boat searchlight in Fog Bank
+  - **particles**: foam wake, bow spray and rescue splashes
+  - a detailed boat (curved hull, glass windshield, railings, outboard motor), a flooded village, a lighthouse with a sweeping beam, and a relief camp with campfires
+  - **soft shadows** and an **automatic quality fallback** to a lighter renderer on slow laptops (or add `?quality=low` to the URL)
 - **MediaPipe Face Landmarker** (in the browser, via WebAssembly) for real-time head tracking from face landmarks
 - **Web Audio API** for synthesised sound effects, so no audio files are needed
 - Plain ES modules with no build step and no install, hosted free on **GitHub Pages**

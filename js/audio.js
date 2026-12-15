@@ -28,6 +28,13 @@ export const sfx = {
   coin:   () => { tone(988, .08, "triangle", .12); tone(1319, .12, "triangle", .1, .06); },
   heli:   () => { for (let i = 0; i < 6; i++) tone(140, .07, "sawtooth", .06, i * .09); },
   buy:    () => { [659, 784, 988, 1319].forEach((f, i) => tone(f, .14, "triangle", .1, i * .07)); },
+  thunder: () => {
+    const a = audio(); if (!a) return;
+    const len = a.sampleRate * 2.2, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    let last = 0; for (let i = 0; i < len; i++) { last = last * 0.985 + (Math.random() * 2 - 1) * 0.15; d[i] = last * Math.pow(1 - i / len, 2); }
+    const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    f.type = "lowpass"; f.frequency.value = 380; g.gain.value = 1.6; src.buffer = buf; src.connect(f).connect(g).connect(a.destination); src.start();
+  },
   // A two-note whistle, panned left/right and quieter with distance.
   whistle: (pan, vol) => { tone(1900, .16, "sine", vol, 0, pan); tone(2350, .22, "sine", vol, .16, pan); },
 };

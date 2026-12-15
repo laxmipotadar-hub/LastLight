@@ -3,8 +3,8 @@ import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.j
 import { audio, tone, sfx } from "./audio.js";
 import { head, calib, startHead, pollHead, headSteer, headPitch } from "./head.js";
 import {
-  THREE, renderer, scene, camera, setAtmosphere, waveH, animateSea, DOCK, dockRing, showCamp,
-  boat, boatVis, seatModels, showUpgrades, splash, updateSplashes, buildLevel,
+  THREE, camera, setAtmosphere, waveH, DOCK, showCamp, boat, boatVis, seatModels, showUpgrades,
+  splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld,
 } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
@@ -222,14 +222,15 @@ function updateCalib(dt) {
 
 // ---------------------------------------------------------------- story, play, pause, results
 let storyIdx = 0, storyT = 0;
+function setStory(text) { const el = $("storyText"); el.style.animation = "none"; void el.offsetHeight; el.style.animation = ""; el.textContent = text; }
 function openChapter(i, skipStory = false) {
   startLevel(i);
   if (skipStory) { beginPlay(); return; }
-  mode = "story"; storyIdx = 0; storyT = 0; $("storyText").textContent = level.story[0]; show("sStory");
+  mode = "story"; storyIdx = 0; storyT = 0; setStory(level.story[0]); show("sStory");
 }
 function updateStory(dt) {
   storyT += dt;
-  if (storyT > 3.8) { storyT = 0; storyIdx++; if (storyIdx >= level.story.length) beginPlay(); else $("storyText").textContent = level.story[storyIdx]; }
+  if (storyT > 3.8) { storyT = 0; storyIdx++; if (storyIdx >= level.story.length) beginPlay(); else setStory(level.story[storyIdx]); }
 }
 function beginPlay() {
   mode = "play"; show(null);
@@ -273,6 +274,7 @@ function updatePlay(dt, t) {
   const nearDock = game.passengers > 0 && boat.position.distanceTo(DOCK) < 16;
   const target = nearPerson || nearDock ? 4.5 : game.maxSpeed;
   game.speed += (target - game.speed) * Math.min(1, dt * 1.5);
+  game.steer = steer;
   game.heading -= steer * 1.5 * dt;
   fwd.set(-Math.sin(game.heading), 0, -Math.cos(game.heading));
   boat.position.addScaledVector(fwd, game.speed * dt);
@@ -282,12 +284,13 @@ function updatePlay(dt, t) {
   if (dist > 135) { boat.position.x = bx * 135 / dist; boat.position.z = bz * 135 / dist - 45; toast("Too far out: turn back!"); }
   if (boat.position.z > 74) boat.position.z = 74;
   boat.rotation.y = game.heading;
-  boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.8 + 0.1;
-  boatVis.rotation.z = Math.sin(t * 1.7) * 0.05 + steer * 0.08; boatVis.rotation.x = Math.sin(t * 1.3) * 0.03;
+  boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.35 - 0.05;
+  boatVis.rotation.z = Math.sin(t * 1.7) * 0.04 + steer * 0.12; boatVis.rotation.x = Math.sin(t * 1.3) * 0.025 - game.speed * 0.004;
+  emitWake(dt, boat.position, game.heading, game.speed);
 
   // hazards
   for (const h of hazards) {
-    h.m.position.y = (h.rock ? 0.6 : 0.3) + Math.sin(t * 1.5 + h.phase) * 0.15;
+    h.m.position.y = (h.rock ? 0.4 : 0.25) + Math.sin(t * 1.5 + h.phase) * (h.rock ? 0.03 : 0.12);
     if (!h.rock) h.m.rotation.y += dt * 0.05;
     const d = Math.hypot(h.x - boat.position.x, h.z - boat.position.z);
     if (d >= h.r + 1.9) continue;
@@ -295,6 +298,7 @@ function updatePlay(dt, t) {
     boat.position.x = h.x + nx * (h.r + 2.0); boat.position.z = h.z + nz * (h.r + 2.0);
     if (game.time - game.lastHit < 0.8) continue;
     game.lastHit = game.time; game.speed = 2; sfx.hit(); if (settings.shake) game.shake = 0.35;
+    hitFlash(settings.calm ? 0.25 : 0.7); splash(new THREE.Vector3((boat.position.x + h.x) / 2, 0, (boat.position.z + h.z) / 2), 0xcfe6f2, 24);
     if (!settings.calm) { game.hull = Math.max(0, game.hull - h.dmg); toast(`Hull −${h.dmg}`); }
     if (game.hull <= 0) {
       game.tows++; game.penalty += 30; game.hull = game.maxHull; boat.position.set(0, 0, 60); game.heading = 0; game.speed = 0;
@@ -312,9 +316,12 @@ function updatePlay(dt, t) {
   // stranded people
   for (const p of people) {
     if (p.state !== "waiting") continue;
-    p.g.position.y = Math.sin(t * 1.4 + p.x) * 0.18;
+    p.g.position.y = Math.sin(t * 1.4 + p.x) * 0.06;
     p.flag.rotation.y = Math.sin(t * 4 + p.z) * 0.4;
-    p.arm.rotation.z = Math.sin(t * 6 + p.x) * 0.6;   // waving
+    p.arm.rotation.z = -0.35 + Math.sin(t * 7 + p.x) * 0.45;       // waving for help
+    p.armL.rotation.z = 0.35 - Math.sin(t * 7 + p.x + 1) * 0.45;
+    p.beacon.material.emissiveIntensity = ((t * 1.6 + p.x) % 1) < 0.5 ? 9 : 0.6;
+    p.ring.material.opacity = 0.35 + Math.sin(t * 3 + p.z) * 0.2;
     const d = Math.hypot(p.x - boat.position.x, p.z - boat.position.z);
     if (isFinite(p.total)) {
       if (!settings.calm) p.distress -= dt;
@@ -354,7 +361,6 @@ function updatePlay(dt, t) {
   }
 
   // dock: drop everyone off
-  dockRing.material.opacity = 0.3 + Math.sin(t * 3) * (game.passengers > 0 ? 0.2 : 0.05);
   if (game.passengers > 0 && Math.hypot(DOCK.x - boat.position.x, DOCK.z - boat.position.z) < 8.5) {
     const n = game.passengers; game.passengers = 0; game.saved += n; game.coins += n * 10;
     seatModels.forEach((s) => (s.visible = false)); sfx.dock(); splash(DOCK.clone(), 0x3ddc84, 30);
@@ -369,12 +375,15 @@ function updatePlay(dt, t) {
 const camPos = new THREE.Vector3(0, 12, 72), camLook = new THREE.Vector3();
 function updateCamera(dt) {
   fwd.set(-Math.sin(game.heading), 0, -Math.cos(game.heading));
-  const desired = boat.position.clone().addScaledVector(fwd, -15); desired.y = 9;
+  const desired = boat.position.clone().addScaledVector(fwd, -15 - (game.speed || 0) * 0.25); desired.y = 7.5 + (game.speed || 0) * 0.1;
+  const fov = 58 + (mode === "play" ? (game.speed || 0) * 0.6 : 0);
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
   camPos.lerp(desired, Math.min(1, dt * 2.5));
   camera.position.copy(camPos);
   if (game.shake > 0) { game.shake -= dt; camera.position.x += (Math.random() - 0.5) * 0.6; camera.position.y += (Math.random() - 0.5) * 0.4; }
-  camLook.copy(boat.position).addScaledVector(fwd, 8); camLook.y = 1;
+  camLook.copy(boat.position).addScaledVector(fwd, 8); camLook.y = 1.5;
   camera.lookAt(camLook);
+  if (mode === "play" && game.steer) camera.rotateZ(-game.steer * 0.035);
 }
 
 // ---------------------------------------------------------------- main loop
@@ -383,7 +392,7 @@ let last = performance.now(), hudT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   pollHead(now);
-  animateSea(t);
+  updateWorld(dt, t, boat.position);
   if (mode === "play") { updatePlay(dt, t); hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); } }
   else if (mode === "calib") updateCalib(dt);
   else if (mode === "story") updateStory(dt);
@@ -391,17 +400,17 @@ function frame(now) {
     countT -= dt; $("countdown").textContent = Math.max(1, Math.ceil(countT));
     if (countT <= 0) { mode = "play"; show(null); }
   } else if (mode !== "paused") {   // gentle idle drift behind menus
-    game.heading = Math.sin(t * 0.1) * 0.6; boat.rotation.y = game.heading;
-    boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.8 + 0.1;
+    game.heading = Math.sin(t * 0.1) * 0.6; boat.rotation.y = game.heading; game.speed = 0;
+    boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.35 - 0.05;
+    boatVis.rotation.z = Math.sin(t * 1.7) * 0.04;
   }
-  updateSplashes(dt);
   updateCamera(dt);
   updateCursor(dt);
   const dot = $("headDot");
   const s = settings.useHead ? (head.face ? headSteer() : 0) : keySteer();
   dot.classList.toggle("lost", settings.useHead && !head.face); dot.style.left = 50 + s * 45 + "%";
   if (mode === "play" || mode === "paused" || mode === "count") drawMinimap();
-  renderer.render(scene, camera);
+  renderWorld(dt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
