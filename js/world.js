@@ -1,7 +1,6 @@
 // The 3D world: reflective ocean, sky, post-processing, weather, particles,
 // Mira's boat, the flooded village, the shore camp and level building.
 import * as THREE from "three";
-import { Water } from "three/addons/objects/Water.js";
 import { Sky } from "three/addons/objects/Sky.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -9,6 +8,8 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { sfx } from "./audio.js";
+import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas } from "./terrain.js";
+export { groundH, isWater, MAP };
 export { THREE };
 
 // ---------------------------------------------------------------- renderer, scene, camera
@@ -26,7 +27,7 @@ export const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xa8a29a, 0.005);
 export const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1600);
 
-const hemi = new THREE.HemisphereLight(0xcfe0ff, 0x24323f, 0.9); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0x7f8cc0, 0x1a1820, 0.5); scene.add(hemi);
 const sunLight = new THREE.DirectionalLight(0xffe2c0, 2.2);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
@@ -65,20 +66,53 @@ function makeWaterNormals(N = 256) {
   const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return tex;
 }
 
-// ---------------------------------------------------------------- ocean (reflective Water + low-quality fallback)
-const water = new Water(new THREE.PlaneGeometry(3000, 3000), {
-  textureWidth: 512, textureHeight: 512, waterNormals: makeWaterNormals(),
-  sunDirection: new THREE.Vector3(0, 1, 0), sunColor: 0xfff0dd, waterColor: 0x0b3d52, distortionScale: 3.2, fog: true,
-});
-water.rotation.x = -Math.PI / 2; water.material.uniforms.size.value = 2.2; scene.add(water);
-
-export function waveH(x, z, t) {
-  return Math.sin(x * 0.07 + t * 1.1) * 0.3 + Math.cos(z * 0.06 + t * 1.4) * 0.25 + Math.sin((x + z) * 0.11 + t * 2.0) * 0.1;
+// ---------------------------------------------------------------- water with real waves
+// Four travelling waves displace the surface on the GPU; waveH() evaluates the same
+// waves on the CPU so the boat, people and debris ride them exactly.
+const WAVES = [[0.8, 0.6, 0.55, 0.11, 1.3], [-0.5, 0.86, 0.38, 0.17, 1.7], [0.2, -0.98, 0.25, 0.29, 2.3], [-0.9, -0.3, 0.16, 0.43, 2.9]];
+let waveScale = 1, simT = 0;
+export function waveH(x, z, t = simT) {
+  let h = 0;
+  for (const [dx, dz, a, k, w] of WAVES) h += a * Math.sin((dx * x + dz * z) * k + t * w);
+  return h * waveScale;
 }
-const simpleGeo = new THREE.PlaneGeometry(600, 600, 80, 80); simpleGeo.rotateX(-Math.PI / 2);
-const simpleSea = new THREE.Mesh(simpleGeo, new THREE.MeshStandardMaterial({ color: 0x1a5a7e, flatShading: true, roughness: 0.25, metalness: 0.1 }));
-simpleSea.visible = false; scene.add(simpleSea);
-const simpleBase = Float32Array.from(simpleGeo.attributes.position.array);
+const waterNormals = makeWaterNormals(); waterNormals.repeat.set(70, 70);
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x0b2c3c, roughness: 0.2, metalness: 0.0, envMapIntensity: 1.0, normalMap: waterNormals, normalScale: new THREE.Vector2(0.28, 0.28) });
+const waterUniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uWaves: { value: WAVES.map(([dx, dz, a, k]) => new THREE.Vector4(dx, dz, a, k)) }, uSpeed: { value: WAVES.map((w) => w[4]) } };
+waterMat.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, waterUniforms);
+  sh.vertexShader = "uniform float uTime; uniform float uScale; uniform vec4 uWaves[4]; uniform float uSpeed[4]; varying float vWaveH;\n" + sh.vertexShader
+    .replace("#include <beginnormal_vertex>", `
+      vec4 wp0 = modelMatrix * vec4(position, 1.0);
+      float wh = 0.0, wdx = 0.0, wdz = 0.0;
+      for (int i = 0; i < 4; i++) { vec4 w = uWaves[i]; float ph = dot(w.xy, wp0.xz) * w.w + uTime * uSpeed[i];
+        wh += w.z * sin(ph); float c = w.z * w.w * cos(ph); wdx += c * w.x; wdz += c * w.y; }
+      wh *= uScale; wdx *= uScale; wdz *= uScale; vWaveH = wh;
+      vec3 objectNormal = normalize(vec3(-wdx, 1.0, -wdz));
+      #ifdef USE_TANGENT
+        vec3 objectTangent = vec3(tangent.xyz);
+      #endif`)
+    .replace("#include <begin_vertex>", "vec3 transformed = vec3(position); transformed.y += wh;");
+  sh.fragmentShader = "uniform float uScale; varying float vWaveH;\n" + sh.fragmentShader
+    .replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.68, 0.72), smoothstep(uScale * 0.75, uScale * 1.35, vWaveH) * 0.55);");
+};
+const WATER_SIZE = 720, WATER_SEG = 180, WATER_CELL = WATER_SIZE / WATER_SEG;
+const waterGeo = new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE, WATER_SEG, WATER_SEG); waterGeo.rotateX(-Math.PI / 2);
+const water = new THREE.Mesh(waterGeo, waterMat); water.frustumCulled = false; water.receiveShadow = true; scene.add(water);
+const farWater = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b2c3c, roughness: 0.15 }));
+farWater.position.y = -0.6; scene.add(farWater);
+
+// ---------------------------------------------------------------- the river valley
+const terrain = makeTerrainMesh(); scene.add(terrain);
+const forest = makeForest(); scene.add(forest);
+export const mapCanvas = makeMapCanvas();
+
+// stars for the evening sky
+const starGeo = new THREE.BufferGeometry(), starPos = [];
+for (let i = 0; i < 1500; i++) { const v = new THREE.Vector3().randomDirection(); if (v.y < 0.08) v.y = Math.abs(v.y) + 0.08; v.normalize().multiplyScalar(900); starPos.push(v.x, v.y, v.z); }
+starGeo.setAttribute("position", new THREE.Float32BufferAttribute(starPos, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0.8, fog: false, depthWrite: false }));
+scene.add(stars);
 
 // ---------------------------------------------------------------- post-processing
 const composer = new EffectComposer(renderer);
@@ -104,7 +138,6 @@ addEventListener("resize", resize); resize();
 
 export function setQuality(q) {
   quality = q;
-  water.visible = q === "high"; simpleSea.visible = q !== "high";
   renderer.setPixelRatio(Math.min(devicePixelRatio, q === "high" ? 1.5 : 1)); resize();
   renderer.shadowMap.enabled = q === "high";
 }
@@ -159,9 +192,9 @@ export function splash(pos, color = 0xffffff, n = 30) {
   const c = new THREE.Color(color);
   for (let i = 0; i < n; i++) {
     const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 6;
-    spray.emit(pos.x, 0.6, pos.z, Math.cos(a) * s, 5 + Math.random() * 7, Math.sin(a) * s, 1.0 + Math.random() * 0.6, c.r, c.g, c.b);
+    spray.emit(pos.x, waveH(pos.x, pos.z) + 0.6, pos.z, Math.cos(a) * s, 5 + Math.random() * 7, Math.sin(a) * s, 1.0 + Math.random() * 0.6, c.r, c.g, c.b);
   }
-  for (let i = 0; i < n / 2; i++) { const a = Math.random() * Math.PI * 2; foam.emit(pos.x, 0.15, pos.z, Math.cos(a) * 3, 0, Math.sin(a) * 3, 1.6, 0.55, 0.6, 0.62); }
+  for (let i = 0; i < n / 2; i++) { const a = Math.random() * Math.PI * 2; foam.emit(pos.x, waveH(pos.x, pos.z) + 0.15, pos.z, Math.cos(a) * 3, 0, Math.sin(a) * 3, 1.6, 0.55, 0.6, 0.62); }
 }
 let wakeT = 0;
 // Foam trail behind the boat and spray at the bow, scaled by speed.
@@ -173,14 +206,14 @@ export function emitWake(dt, pos, heading, speed) {
     const sx = pos.x - fx * 2.6 + rx * side * 1.0, sz = pos.z - fz * 2.6 + rz * side * 1.0;
     for (let j = 0; j < 2; j++) {
       const jx = (Math.random() - 0.5) * 0.8, jz = (Math.random() - 0.5) * 0.8, sp = (0.8 + Math.random() * 1.4) * k;
-      foam.emit(sx + jx, 0.15, sz + jz, rx * side * sp, 0, rz * side * sp, 1.8 + Math.random() * 1.2, 0.3 * k + 0.06, 0.34 * k + 0.07, 0.36 * k + 0.08);
+      foam.emit(sx + jx, waveH(sx, sz) + 0.15, sz + jz, rx * side * sp, 0, rz * side * sp, 1.8 + Math.random() * 1.2, 0.3 * k + 0.06, 0.34 * k + 0.07, 0.36 * k + 0.08);
     }
     if (speed > 6 && Math.random() < 0.7) {
       const bx = pos.x + fx * 3.2 + rx * side * 0.9, bz = pos.z + fz * 3.2 + rz * side * 0.9;
-      spray.emit(bx, 0.6, bz, rx * side * 3 + fx * speed * 0.4, 2.5 + Math.random() * 2.5, rz * side * 3 + fz * speed * 0.4, 0.7, 0.75, 0.82, 0.88);
+      spray.emit(bx, waveH(bx, bz) + 0.6, bz, rx * side * 3 + fx * speed * 0.4, 2.5 + Math.random() * 2.5, rz * side * 3 + fz * speed * 0.4, 0.7, 0.75, 0.82, 0.88);
     }
   }
-  foam.emit(pos.x - fx * 3.0 + (Math.random() - 0.5), 0.15, pos.z - fz * 3.0 + (Math.random() - 0.5), (Math.random() - 0.5), 0, (Math.random() - 0.5), 1.6, 0.22 * k, 0.25 * k, 0.27 * k);
+  foam.emit(pos.x - fx * 3.0 + (Math.random() - 0.5), waveH(pos.x, pos.z) + 0.15, pos.z - fz * 3.0 + (Math.random() - 0.5), (Math.random() - 0.5), 0, (Math.random() - 0.5), 1.6, 0.22 * k, 0.25 * k, 0.27 * k);
 }
 
 // ---------------------------------------------------------------- rain + lightning
@@ -207,13 +240,27 @@ for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
     add(pier, new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), glow(0xffb347, 6)), s * 2.4, 3.9, 77 + i * 4.5);
   }
 }
-// green drop-off zone: two pulsing rings and a soft column of light
-export const dockRing = new THREE.Mesh(new THREE.RingGeometry(6.8, 8, 64), new THREE.MeshBasicMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-dockRing.rotation.x = -Math.PI / 2; add(scene, dockRing, DOCK.x, 0.25, DOCK.z);
-const dockRing2 = dockRing.clone(); dockRing2.material = dockRing.material.clone(); add(scene, dockRing2, DOCK.x, 0.26, DOCK.z);
-const dockBeam = new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 18, 40, 1, true),
-  new THREE.MeshBasicMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.08, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
-add(scene, dockBeam, DOCK.x, 9, DOCK.z);
+// drop-off zones: the shore camp and a floating aid raft on the central lake
+export const DOCKS = [DOCK, new THREE.Vector3(-45, 0, -170)];
+const dockFx = [];
+for (const d of DOCKS) {
+  const mk = () => { const m = new THREE.Mesh(new THREE.RingGeometry(6.8, 8, 64), new THREE.MeshBasicMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.rotation.x = -Math.PI / 2; add(scene, m, d.x, 0.9, d.z); return m; };
+  const beam = add(scene, new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 26, 40, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0x3ddc84, transparent: true, opacity: 0.06, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })), d.x, 13, d.z);
+  dockFx.push({ a: mk(), b: mk(), beam });
+}
+{ // the aid raft
+  const r = new THREE.Group(); r.position.set(DOCKS[1].x + 10, 0, DOCKS[1].z - 4); scene.add(r);
+  add(r, new THREE.Mesh(new THREE.BoxGeometry(9, 0.5, 6), wood), 0, 0.5, 0);
+  for (const [x, z] of [[-4, -2.6], [4, -2.6], [-4, 2.6], [4, 2.6]]) add(r, new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 10), std(0x2f6fb0)), x, 0.2, z).rotation.z = Math.PI / 2;
+  const tent = add(r, new THREE.Mesh(new THREE.ConeGeometry(2.6, 3, 4), std(0xf2f2f2, { roughness: 0.9 })), 0, 2.2, 0); tent.rotation.y = Math.PI / 4;
+  add(r, new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.25, 0.05), glow(0xff2a2a, 3)), 0, 2.0, 1.86);
+  add(r, new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.9, 0.05), glow(0xff2a2a, 3)), 0, 2.0, 1.86);
+  for (const x of [-4, 4]) { add(r, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 6), darkWood), x, 1.8, 2.6); add(r, new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), glow(0xffb347, 6)), x, 3.0, 2.6); }
+  add(r, new THREE.PointLight(0xffb36b, 25, 30, 1.6), 0, 4, 0);
+  shadow(r); dockFx.push({ raft: r });
+}
+export const dockRing = dockFx[0].a;
 
 export const camp = new THREE.Group(); scene.add(camp);
 const tentCols = [0x2f7dd1, 0xeeeeee, 0xd14b2f, 0xf2c14e];
@@ -254,8 +301,12 @@ for (let i = 0; i < 9; i++) {   // distant hills behind the village
 }
 
 // ---------------------------------------------------------------- lighthouse with a sweeping beam
-const lighthouse = new THREE.Group(); lighthouse.position.set(-150, 0, -150); scene.add(lighthouse);
-add(lighthouse, shadow(new THREE.Mesh(new THREE.IcosahedronGeometry(22, 1), std(0x5d6168, { flatShading: true, roughness: 1 }))), 0, -10, 0).scale.y = 0.6;
+const lighthouse = new THREE.Group(); scene.add(lighthouse);
+{ let spot = { x: 110, z: 10 };
+  for (let a = 0; a < 96; a++) { const x = Math.cos(a / 96 * Math.PI * 2) * 100, z = 35 + Math.sin(a / 96 * Math.PI * 2) * 100, g = groundH(x, z);
+    if (z < 30 && g > 3 && g < 18) { spot = { x, z }; break; } }
+  lighthouse.position.set(spot.x, groundH(spot.x, spot.z) - 0.5, spot.z); }
+add(lighthouse, shadow(new THREE.Mesh(new THREE.CylinderGeometry(5, 6, 3, 12), std(0x5d6168, { flatShading: true, roughness: 1 }))), 0, 0.5, 0);
 for (let i = 0; i < 6; i++) add(lighthouse, shadow(new THREE.Mesh(new THREE.CylinderGeometry(3.2 - i * 0.25, 3.45 - i * 0.25, 4, 16), std(i % 2 ? 0xc0392b : 0xf2f2f2))), 0, 5 + i * 4, 0);
 add(lighthouse, new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 2.6, 12), glow(0xfff2b0, 8)), 0, 29.3, 0);
 add(lighthouse, new THREE.Mesh(new THREE.ConeGeometry(2.8, 2.4, 12), std(0x222222)), 0, 31.8, 0);
@@ -264,12 +315,14 @@ const beamGeo = new THREE.ConeGeometry(9, 110, 24, 1, true); beamGeo.translate(0
 beamPivot.add(new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xfff1c4, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })));
 
 // ---------------------------------------------------------------- flooded village (decor around the play area)
+const WIN_GEO = new THREE.BoxGeometry(1, 0.8, 0.1), WIN_DARK = std(0x2b2f36, { roughness: 0.4 }), WIN_LIT = glow(0xffc46b, 2.2);
 const houseCols = [0xe8d5b5, 0x9fc5e8, 0xf4b6c2, 0xc5e1a5, 0xffe0a3, 0xd7c4f0];
-function house(x, z, flatTop, rotY = Math.random() * Math.PI) {
+function house(x, z, flatTop, rotY = Math.random() * Math.PI, lit = false) {
   const g = new THREE.Group(); const col = houseCols[Math.floor(Math.random() * houseCols.length)];
   add(g, new THREE.Mesh(new THREE.BoxGeometry(4.4, 3, 4.4), std(col, { roughness: 0.9 })), 0, -0.6, 0);
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(1, 0.8, 0.1), std(0x2b2f36, { roughness: 0.4 })), 0.9, 0.35, 2.21);
-  add(g, new THREE.Mesh(new THREE.BoxGeometry(1, 0.8, 0.1), std(0x2b2f36, { roughness: 0.4 })), -0.9, 0.35, 2.21);
+  const win = lit ? WIN_LIT : WIN_DARK;
+  add(g, new THREE.Mesh(WIN_GEO, win), 0.9, 0.35, 2.21); add(g, new THREE.Mesh(WIN_GEO, win), -0.9, 0.35, 2.21);
+  if (lit) { add(g, new THREE.Mesh(WIN_GEO, win), 0.9, 0.35, -2.21); add(g, new THREE.Mesh(WIN_GEO, win), -0.9, 0.35, -2.21); }
   if (flatTop) {
     add(g, new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.3, 4.8), std(0x9a9a96)), 0, 1.05, 0);
     for (const [px, pz, w, d] of [[0, 2.3, 4.8, 0.2], [0, -2.3, 4.8, 0.2], [2.3, 0, 0.2, 4.8], [-2.3, 0, 0.2, 4.8]])
@@ -280,14 +333,14 @@ function house(x, z, flatTop, rotY = Math.random() * Math.PI) {
   }
   shadow(g); g.position.set(x, 0, z); g.rotation.y = rotY; return g;
 }
-const decor = new THREE.Group(); scene.add(decor);
-for (let i = 0; i < 34; i++) {
-  const a = (i / 34) * Math.PI * 2 + Math.random() * 0.1, r = 150 + Math.random() * 70;
-  const x = Math.cos(a) * r, z = -45 + Math.sin(a) * r;
-  if (z > 60) continue;
-  if (Math.random() < 0.7) decor.add(house(x, z, Math.random() < 0.4));
-  else { const t = new THREE.Group(); add(t, new THREE.Mesh(new THREE.SphereGeometry(3 + Math.random() * 2, 8, 6), std(0x2f6b3a, { flatShading: true })), 0, 1, 0); t.position.set(x, 0, z); decor.add(t); }
+// villages on the river banks, windows lit for the evening
+const village = new THREE.Group(); scene.add(village);
+for (const sp of bankSpots(80)) {
+  const h = house(sp.x, sp.z, Math.random() < 0.45, sp.face, Math.random() < 0.75);
+  h.position.y = sp.h + 2.0; village.add(h);
 }
+const villageLights = [];
+for (const sp of bankSpots(5, 150)) { const l = new THREE.PointLight(0xffb36b, 40, 45, 1.5); l.position.set(sp.x, sp.h + 4, sp.z); scene.add(l); villageLights.push(l); }
 
 // ---------------------------------------------------------------- Mira's boat
 export const boat = new THREE.Group();
@@ -360,8 +413,10 @@ export function setAtmosphere(level) {
   const u = sky.material.uniforms;
   u.turbidity.value = a.turbidity; u.rayleigh.value = a.rayleigh; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.85;
   sun.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - a.sunElevation), THREE.MathUtils.degToRad(a.sunAzimuth));
-  u.sunPosition.value.copy(sun); water.material.uniforms.sunDirection.value.copy(sun).normalize();
-  sunLight.intensity = a.sunIntensity; hemi.intensity = a.hemi;
+  u.sunPosition.value.copy(sun);
+  sunLight.intensity = a.sunIntensity; sunLight.color.setHex(a.sunColor || 0xffb27a); hemi.intensity = a.hemi;
+  stars.material.opacity = a.stars || 0; stars.visible = (a.stars || 0) > 0;
+  waveScale = a.waves; waterUniforms.uScale.value = a.waves;
   sky.visible = a.showSky;
   scene.background = a.showSky ? null : new THREE.Color(a.fogColor);
   // environment map from the sky, for reflections on the boat
@@ -369,8 +424,8 @@ export function setAtmosphere(level) {
   const envScene = new THREE.Scene(); const s2 = new Sky(); s2.scale.setScalar(1000); s2.material.uniforms = THREE.UniformsUtils.clone(u); envScene.add(s2);
   if (!a.showSky) envScene.background = new THREE.Color(a.fogColor);
   envRT = pmrem.fromScene(envScene); scene.environment = envRT.texture;
-  water.material.uniforms.waterColor.value.setHex(a.waterColor);
-  searchLight.intensity = a.searchlight ? 35 : 0; searchBeam.visible = !!a.searchlight;
+  waterMat.color.setHex(a.waterColor); farWater.material.color.setHex(a.waterColor);
+  searchLight.intensity = a.searchlight === 2 ? 14 : a.searchlight ? 30 : 0; searchBeam.visible = !!a.searchlight; searchBeam.material.opacity = a.searchlight === 2 ? 0.07 : 0.04;
   bloom.strength = a.bloom; lighthouse.visible = a.showSky;
 }
 
@@ -382,7 +437,7 @@ const skinCols = [0x8d5a3b, 0x9c6a48, 0x6e4630, 0xb07a55];
 
 function makePerson(x, z, distress) {
   const g = new THREE.Group(); g.position.set(x, 0, z);
-  const h = house(0, 0, true); h.position.set(0, 0, 0); g.add(h);
+  const h = house(0, 0, true, Math.random() * Math.PI, Math.random() < 0.5); h.position.set(0, 0, 0); g.add(h);
   const body = new THREE.Group(); body.position.y = 1.35; g.add(body);
   const shirt = shirtCols[Math.floor(Math.random() * shirtCols.length)], skin = skinCols[Math.floor(Math.random() * skinCols.length)];
   add(body, new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.6, 4, 8), std(0x2d3436)), -0.18, 0.45, 0);
@@ -424,29 +479,40 @@ function log() {
 }
 const foamRingMat = new THREE.MeshBasicMaterial({ color: 0x9fb3bf, transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false });
 
+// Places people far apart along the rivers and lakes; hazards and crates in the channels.
 export function buildLevel(level) {
   levelRoot.clear();
   const people = [], hazards = [], crates = [], spots = [];
-  const zMin = level.people <= 3 ? -40 : -120;
-  for (let tries = 0; people.length < level.people && tries < 3000; tries++) {
-    const x = rnd(-95, 95), z = rnd(zMin, 30);
-    if (!farFrom(x, z, spots, level.people <= 3 ? 25 : 30) || Math.hypot(x - DOCK.x, z - DOCK.z) < 40) continue;
-    spots.push({ x, z }); people.push(makePerson(x, z, level.distress));
-  }
-  const avoid = spots.concat([{ x: DOCK.x, z: DOCK.z }, { x: 0, z: 55 }]);
-  for (let tries = 0; hazards.length < level.hazards && tries < 4000; tries++) {
-    const x = rnd(-110, 110), z = rnd(-135, 45);
-    if (!farFrom(x, z, avoid, 14) || !farFrom(x, z, hazards, 9)) continue;
+  const pts = RIVER_POINTS.slice().sort(() => Math.random() - 0.5);
+  const inRange = (p) => p.z <= level.zMax && p.z >= level.zMin;
+  const tryPlace = (minGap, minDock) => {
+    for (const p of pts) {
+      if (people.length >= level.people) return;
+      if (!inRange(p)) continue;
+      const off = (Math.random() - 0.5) * p.w * 0.35, x = p.x + off, z = p.z + off * 0.5;
+      if (!isWater(x, z, 3) || !isWater(x + 5, z, 0) || !isWater(x - 5, z, 0) || !isWater(x, z + 5, 0) || !isWater(x, z - 5, 0)) continue;
+      if (DOCKS.some((d) => Math.hypot(x - d.x, z - d.z) < minDock)) continue;
+      if (!farFrom(x, z, spots, minGap)) continue;
+      spots.push({ x, z }); people.push(makePerson(x, z, level.distress));
+    }
+  };
+  tryPlace(level.gap, 45); tryPlace(level.gap * 0.6, 35);   // relax the spacing only if needed
+  const avoid = spots.concat(DOCKS.map((d) => ({ x: d.x, z: d.z })), [{ x: 0, z: 55 }]);
+  for (const p of pts) {
+    if (hazards.length >= level.hazards) break;
+    const x = p.x + (Math.random() - 0.5) * p.w * 0.6, z = p.z + (Math.random() - 0.5) * p.w * 0.3;
+    if (z > level.zMax + 40 || !isWater(x, z, 1.5) || !farFrom(x, z, avoid, 18) || !farFrom(x, z, hazards, 14)) continue;
     const isRock = hazards.length % level.rockEvery === 0;
     const m = isRock ? rock() : log();
     m.position.set(x, isRock ? 0.4 : 0.25, z); m.rotation.y = Math.random() * Math.PI; if (isRock) m.rotation.x = Math.random() * 0.4;
     levelRoot.add(m);
     const fr = new THREE.Mesh(new THREE.RingGeometry(isRock ? 2.8 : 2.4, isRock ? 3.6 : 3.1, 32), foamRingMat); fr.rotation.x = -Math.PI / 2; fr.position.set(x, 0.12, z); levelRoot.add(fr);
-    hazards.push({ m, x, z, r: isRock ? 2.8 : 2.3, dmg: isRock ? 20 : 10, rock: isRock, phase: Math.random() * 6 });
+    hazards.push({ m, fr, x, z, r: isRock ? 2.8 : 2.3, dmg: isRock ? 20 : 10, rock: isRock, phase: Math.random() * 6 });
   }
-  for (let tries = 0; crates.length < level.crates && tries < 2000; tries++) {
-    const x = rnd(-90, 90), z = rnd(zMin, 40);
-    if (!farFrom(x, z, avoid, 12) || !farFrom(x, z, hazards, 6)) continue;
+  for (const p of pts) {
+    if (crates.length >= level.crates) break;
+    const x = p.x + (Math.random() - 0.5) * p.w * 0.5, z = p.z;
+    if (!inRange(p) || !isWater(x, z, 1.5) || !farFrom(x, z, avoid, 14) || !farFrom(x, z, hazards, 8) || !farFrom(x, z, crates, 40)) continue;
     const m = new THREE.Group();
     add(m, new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), std(0xd9a441, { roughness: 0.8 })));
     add(m, new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.25, 1.45), std(0x7a5232)), 0, 0.45, 0);
@@ -456,30 +522,34 @@ export function buildLevel(level) {
     crates.push({ m, x, z, taken: false });
   }
   // drifting debris for atmosphere (no collision)
-  for (let i = 0; i < 40; i++) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(rnd(0.8, 2.2), 0.12, rnd(0.25, 0.5)), std(i % 3 ? 0x6b4a2b : 0x8a8f96));
-    p.position.set(rnd(-120, 120), 0.1, rnd(-140, 50)); p.rotation.y = Math.random() * Math.PI; levelRoot.add(p);
+  for (let i = 0; i < 160; i++) {
+    const p = pts[i % pts.length], x = p.x + (Math.random() - 0.5) * p.w * 0.8, z = p.z + (Math.random() - 0.5) * 6;
+    if (!isWater(x, z, 0.5)) continue;
+    const d = new THREE.Mesh(new THREE.BoxGeometry(rnd(0.8, 2.2), 0.12, rnd(0.25, 0.5)), std(i % 3 ? 0x6b4a2b : 0x8a8f96));
+    d.position.set(x, 0.1, z); d.rotation.y = Math.random() * Math.PI; d.userData.ph = Math.random() * 6; levelRoot.add(d); debris.push(d);
   }
   return { people, hazards, crates };
 }
+const debris = [];
 
 // ---------------------------------------------------------------- per-frame environment update and rendering
-let simpleFrame = 0, fpsAcc = 0, fpsN = 0, lowStrike = 0;
+let fpsAcc = 0, fpsN = 0, lowStrike = 0;
 export function updateWorld(dt, t, focus) {
-  if (water.visible) water.material.uniforms.time.value += dt * 0.6;
-  else if ((simpleFrame++ & 1) === 0) {
-    const p = simpleGeo.attributes.position.array;
-    for (let i = 0; i < p.length; i += 3) p[i + 1] = waveH(simpleBase[i] + focus.x, simpleBase[i + 2] + focus.z, t) * 0.6;
-    simpleSea.position.set(focus.x, 0, focus.z); simpleGeo.attributes.position.needsUpdate = true; simpleGeo.computeVertexNormals();
-  }
-  sky.position.copy(camera.position);
+  simT = t; waterUniforms.uTime.value = t;
+  water.position.set(Math.round(camera.position.x / WATER_CELL) * WATER_CELL, 0, Math.round(camera.position.z / WATER_CELL) * WATER_CELL);
+  waterNormals.offset.set((t * 0.004) % 1, (t * 0.006) % 1);
+  sky.position.copy(camera.position); stars.position.copy(camera.position);
+  for (const d of debris) d.position.y = waveH(d.position.x, d.position.z, t) + 0.08;
   // sun shadow follows the boat
   sunLight.position.set(focus.x + sun.x * 120, Math.max(30, sun.y * 120), focus.z + sun.z * 120); sunLight.target.position.copy(focus);
   foam.update(dt); spray.update(dt);
   // dock rings pulse outward
   const k = (t * 0.6) % 1, k2 = (t * 0.6 + 0.5) % 1;
-  dockRing.scale.setScalar(0.6 + k * 0.6); dockRing.material.opacity = 0.6 * (1 - k);
-  dockRing2.scale.setScalar(0.6 + k2 * 0.6); dockRing2.material.opacity = 0.6 * (1 - k2);
+  for (const f of dockFx) {
+    if (f.raft) { f.raft.position.y = waveH(f.raft.position.x, f.raft.position.z, t) * 0.6; f.raft.rotation.z = Math.sin(t * 1.3) * 0.03; continue; }
+    f.a.scale.setScalar(0.6 + k * 0.6); f.a.material.opacity = 0.6 * (1 - k);
+    f.b.scale.setScalar(0.6 + k2 * 0.6); f.b.material.opacity = 0.6 * (1 - k2);
+  }
   beamPivot.rotation.y = t * 0.6;
   for (const f of fires) { const fl = 0.8 + Math.random() * 0.4; f.light.intensity = 30 * fl; f.flame.scale.set(1, fl, 1); }
   // rain follows the camera

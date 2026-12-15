@@ -3,7 +3,7 @@ import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.j
 import { audio, tone, sfx } from "./audio.js";
 import { head, calib, startHead, pollHead, headSteer, headPitch } from "./head.js";
 import {
-  THREE, camera, setAtmosphere, waveH, DOCK, showCamp, boat, boatVis, seatModels, showUpgrades,
+  THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld,
 } from "./world.js";
 
@@ -69,20 +69,24 @@ function updateHUD() {
 }
 const mm = $("minimap").getContext("2d");
 function drawMinimap() {
-  const W = 170, s = 0.62, c = W / 2;
-  const toM = (x, z) => [c + (x - boat.position.x) * s, c + (z - boat.position.z) * s];
+  const W = 170, c = W / 2, s = 0.34, R = W / 2 - 9;   // 0.34 px per metre: about 500 m across
   mm.clearRect(0, 0, W, W); mm.save(); mm.beginPath(); mm.arc(c, c, W / 2 - 2, 0, Math.PI * 2); mm.clip();
-  mm.fillStyle = "rgba(217,195,140,0.8)"; mm.fillRect(0, toM(0, 80)[1], W, W);
-  const [dx, dz] = toM(DOCK.x, DOCK.z); mm.fillStyle = "#3ddc84"; mm.beginPath(); mm.arc(dx, dz, 7, 0, 7); mm.fill();
-  mm.fillStyle = "rgba(60,40,25,0.9)";
-  for (const h of hazards) { const [x, z] = toM(h.x, h.z); mm.fillRect(x - 2, z - 2, 4, 4); }
+  // terrain picture, rotated so the boat always points up
+  mm.translate(c, c); mm.rotate(game.heading); mm.scale(s, s); mm.translate(-boat.position.x, -boat.position.z);
+  mm.globalAlpha = 0.9; mm.drawImage(mapCanvas, MAP.x0, MAP.z0, MAP.x1 - MAP.x0, MAP.z1 - MAP.z0); mm.globalAlpha = 1;
+  mm.setTransform(1, 0, 0, 1, 0, 0);
+  const cs = Math.cos(game.heading), sn = Math.sin(game.heading);
+  const toM = (x, z) => { const dx = (x - boat.position.x) * s, dz = (z - boat.position.z) * s; let px = dx * cs - dz * sn, pz = dx * sn + dz * cs;
+    const d = Math.hypot(px, pz), edge = d > R; if (edge) { px *= R / d; pz *= R / d; } return [c + px, c + pz, edge]; };
+  for (const d of DOCKS) { const [x, z] = toM(d.x, d.z); mm.fillStyle = "#3ddc84"; mm.beginPath(); mm.arc(x, z, 6, 0, 7); mm.fill(); }
   for (const p of people) if (p.state === "waiting") {
-    const [x, z] = toM(p.x, p.z), f = isFinite(p.total) ? p.distress / p.total : 1;
+    const [x, z, edge] = toM(p.x, p.z), f = isFinite(p.total) ? p.distress / p.total : 1;
     mm.fillStyle = f < 0.25 ? "#ff3b3b" : f < 0.6 ? "#ffb020" : "#ffe066";
-    mm.beginPath(); mm.arc(x, z, f < 0.25 ? 6 : 5, 0, 7); mm.fill();
+    mm.beginPath(); mm.arc(x, z, edge ? 4 : (f < 0.25 ? 6 : 5), 0, 7); mm.fill();
+    if (edge) { mm.strokeStyle = mm.fillStyle; mm.lineWidth = 2; mm.beginPath(); mm.arc(x, z, 7, 0, 7); mm.stroke(); }
   }
-  mm.translate(c, c); mm.rotate(-game.heading); mm.fillStyle = "#fff";
-  mm.beginPath(); mm.moveTo(0, -9); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.closePath(); mm.fill(); mm.restore();
+  mm.translate(c, c); mm.fillStyle = "#fff"; mm.strokeStyle = "#000"; mm.lineWidth = 1.5;
+  mm.beginPath(); mm.moveTo(0, -9); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.closePath(); mm.fill(); mm.stroke(); mm.restore();
 }
 
 // ---------------------------------------------------------------- screens and dwell-to-select buttons
@@ -271,26 +275,43 @@ function updatePlay(dt, t) {
 
   // speed: slow down automatically near a person you can pick up, or the dock
   const nearPerson = people.some((p) => p.state === "waiting" && game.passengers < game.seats && Math.hypot(p.x - boat.position.x, p.z - boat.position.z) < 13);
-  const nearDock = game.passengers > 0 && boat.position.distanceTo(DOCK) < 16;
+  const nearDock = game.passengers > 0 && DOCKS.some((d) => Math.hypot(d.x - boat.position.x, d.z - boat.position.z) < 16);
   const target = nearPerson || nearDock ? 4.5 : game.maxSpeed;
   game.speed += (target - game.speed) * Math.min(1, dt * 1.5);
+  // steering assist: a gentle nudge away from the river banks (head control is never precise)
+  let assist = 0;
+  {
+    const ahx = -Math.sin(game.heading), ahz = -Math.cos(game.heading), rx = Math.cos(game.heading), rz = -Math.sin(game.heading);
+    const px = boat.position.x + ahx * 9, pz = boat.position.z + ahz * 9;
+    const left = isWater(px - rx * 7, pz - rz * 7, 0.2) ? 0 : 1, right = isWater(px + rx * 7, pz + rz * 7, 0.2) ? 0 : 1;
+    assist = (left - right) * 0.55;
+    if (left && right && !isWater(px, pz, 0.2)) assist = (groundH(px - rx * 12, pz - rz * 12) < groundH(px + rx * 12, pz + rz * 12) ? -1 : 1) * 0.7;
+  }
   game.steer = steer;
-  game.heading -= steer * 1.5 * dt;
+  game.heading -= Math.max(-1.2, Math.min(1.2, steer + assist)) * 1.5 * dt;
   fwd.set(-Math.sin(game.heading), 0, -Math.cos(game.heading));
-  boat.position.addScaledVector(fwd, game.speed * dt);
 
-  // keep the boat in the play area
-  const bx = boat.position.x, bz = boat.position.z + 45, dist = Math.hypot(bx, bz);
-  if (dist > 135) { boat.position.x = bx * 135 / dist; boat.position.z = bz * 135 / dist - 45; toast("Too far out: turn back!"); }
-  if (boat.position.z > 74) boat.position.z = 74;
+  // move, sliding along river banks instead of passing through land
+  const nx = boat.position.x + fwd.x * game.speed * dt, nz = boat.position.z + fwd.z * game.speed * dt;
+  const ok = (x, z) => isWater(x + fwd.x * 2.5, z + fwd.z * 2.5) && isWater(x, z);
+  if (ok(nx, nz)) { boat.position.x = nx; boat.position.z = nz; }
+  else if (ok(nx, boat.position.z)) { boat.position.x = nx; game.speed *= 0.97; }
+  else if (ok(boat.position.x, nz)) { boat.position.z = nz; game.speed *= 0.97; }
+  else { game.speed = Math.min(game.speed, 1.5); if (game.time - (game.lastBank || 0) > 1.2) { game.lastBank = game.time; tone(140, .15, "sine", .15); toast("Riverbank: turn away"); } }
+  boat.position.x = Math.max(MAP.x0 + 20, Math.min(MAP.x1 - 20, boat.position.x));
+  boat.position.z = Math.max(MAP.z0 + 20, Math.min(74, boat.position.z));
   boat.rotation.y = game.heading;
-  boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.35 - 0.05;
-  boatVis.rotation.z = Math.sin(t * 1.7) * 0.04 + steer * 0.12; boatVis.rotation.x = Math.sin(t * 1.3) * 0.025 - game.speed * 0.004;
+  // ride the waves: height plus pitch and roll from the wave slope
+  const bx = boat.position.x, bz = boat.position.z, wh = waveH(bx, bz, t);
+  const sl = (waveH(bx - fwd.x * 2, bz - fwd.z * 2, t) - waveH(bx + fwd.x * 2, bz + fwd.z * 2, t)) / 4;
+  const sr = (waveH(bx - fwd.z * 1.5, bz + fwd.x * 1.5, t) - waveH(bx + fwd.z * 1.5, bz - fwd.x * 1.5, t)) / 3;
+  boatVis.position.y = wh - 0.15;
+  boatVis.rotation.x = -sl * 0.9 - game.speed * 0.004; boatVis.rotation.z = sr * 0.9 + steer * 0.1;
   emitWake(dt, boat.position, game.heading, game.speed);
 
   // hazards
   for (const h of hazards) {
-    h.m.position.y = (h.rock ? 0.4 : 0.25) + Math.sin(t * 1.5 + h.phase) * (h.rock ? 0.03 : 0.12);
+    h.m.position.y = h.rock ? 0.4 : waveH(h.x, h.z, t) + 0.2; if (!h.rock) h.fr.position.y = h.m.position.y - 0.1;
     if (!h.rock) h.m.rotation.y += dt * 0.05;
     const d = Math.hypot(h.x - boat.position.x, h.z - boat.position.z);
     if (d >= h.r + 1.9) continue;
@@ -309,14 +330,14 @@ function updatePlay(dt, t) {
 
   // supply crates
   for (const c of crates) if (!c.taken) {
-    c.m.rotation.y += dt; c.m.position.y = 0.6 + Math.sin(t * 2 + c.x) * 0.2;
+    c.m.rotation.y += dt; c.m.position.y = waveH(c.x, c.z, t) + 0.5;
     if (Math.hypot(c.x - boat.position.x, c.z - boat.position.z) < 3.2) { c.taken = true; c.m.visible = false; game.coins += 5; sfx.coin(); toast("Supply crate +5"); updateHUD(); }
   }
 
   // stranded people
   for (const p of people) {
     if (p.state !== "waiting") continue;
-    p.g.position.y = Math.sin(t * 1.4 + p.x) * 0.06;
+    p.g.position.y = waveH(p.x, p.z, t) * 0.15;
     p.flag.rotation.y = Math.sin(t * 4 + p.z) * 0.4;
     p.arm.rotation.z = -0.35 + Math.sin(t * 7 + p.x) * 0.45;       // waving for help
     p.armL.rotation.z = 0.35 - Math.sin(t * 7 + p.x + 1) * 0.45;
@@ -361,11 +382,13 @@ function updatePlay(dt, t) {
   }
 
   // dock: drop everyone off
-  if (game.passengers > 0 && Math.hypot(DOCK.x - boat.position.x, DOCK.z - boat.position.z) < 8.5) {
+  const atDock = DOCKS.find((d) => Math.hypot(d.x - boat.position.x, d.z - boat.position.z) < 9.5);
+  if (game.passengers > 0 && atDock) {
     const n = game.passengers; game.passengers = 0; game.saved += n; game.coins += n * 10;
-    seatModels.forEach((s) => (s.visible = false)); sfx.dock(); splash(DOCK.clone(), 0x3ddc84, 30);
-    toast(`${n} safe on shore! +${n * 10} coins`, 2400);
-    say("Paati", n > 1 ? `${n} more home! There is hot food for everyone.` : "Welcome home. Come and get warm.");
+    seatModels.forEach((s) => (s.visible = false)); sfx.dock(); splash(atDock.clone(), 0x3ddc84, 30);
+    toast(`${n} safe! +${n * 10} coins`, 2400);
+    if (atDock === DOCK) say("Paati", n > 1 ? `${n} more home! There is hot food for everyone.` : "Welcome home. Come and get warm.");
+    else say("Medic", n > 1 ? `${n} more aboard the aid raft. We'll take care of them, go!` : "Got them. The aid raft is here whenever you need it.");
     showCamp(save.rescued + game.saved); updateHUD();
   }
   if (remaining() === 0 && game.passengers === 0) { finish(); return; }
@@ -375,7 +398,8 @@ function updatePlay(dt, t) {
 const camPos = new THREE.Vector3(0, 12, 72), camLook = new THREE.Vector3();
 function updateCamera(dt) {
   fwd.set(-Math.sin(game.heading), 0, -Math.cos(game.heading));
-  const desired = boat.position.clone().addScaledVector(fwd, -15 - (game.speed || 0) * 0.25); desired.y = 7.5 + (game.speed || 0) * 0.1;
+  const desired = boat.position.clone().addScaledVector(fwd, -15 - (game.speed || 0) * 0.25);
+  desired.y = Math.max(7.5 + (game.speed || 0) * 0.1, groundH(desired.x, desired.z) + 4);   // never inside a hill
   const fov = 58 + (mode === "play" ? (game.speed || 0) * 0.6 : 0);
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
   camPos.lerp(desired, Math.min(1, dt * 2.5));
@@ -401,7 +425,7 @@ function frame(now) {
     if (countT <= 0) { mode = "play"; show(null); }
   } else if (mode !== "paused") {   // gentle idle drift behind menus
     game.heading = Math.sin(t * 0.1) * 0.6; boat.rotation.y = game.heading; game.speed = 0;
-    boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.35 - 0.05;
+    boatVis.position.y = waveH(boat.position.x, boat.position.z, t) - 0.15;
     boatVis.rotation.z = Math.sin(t * 1.7) * 0.04;
   }
   updateCamera(dt);

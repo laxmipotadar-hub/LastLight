@@ -12,7 +12,11 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 
 ## Features
 
-- **3 chapters**: First Waters (tutorial), The Debris Field, and Fog Bank (navigate by sound)
+- **A big river valley**: about 1 km of terraced mountains, pine forests and villages with lit windows, cut by winding rivers and lakes you navigate by boat
+- **3 chapters at dusk and night**: First Waters (tutorial), The Debris Field (storm, rain, lightning), and Fog Bank (navigate by sound)
+- **Real waves** that the boat, survivors and debris ride, with foam on the crests
+- **Two drop-off points**: the shore camp and a floating aid raft on the central lake
+- **Steering assist** that gently keeps the boat off the river banks, so imprecise head movement never gets you stuck
 - **Rescue loop**: pick up stranded people, manage 4 seats, ferry them to the dock before their distress bars run out
 - **Hazards**: floating logs and rocks damage your hull; if it breaks, Arjun tows you home
 - **Arjun's Garage**: spend rescue coins on Engine, Hull and Seats upgrades that change how the boat plays and how it looks
@@ -50,7 +54,8 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 ## Tech
 
 - **Three.js** for the 3D world, with high-end real-time graphics:
-  - a **reflective ocean** (three.js Water shader) with a procedurally generated normal map, so no image files are needed
+  - **procedural terrain**: a heightmap built from layered noise, carved by a river network, terraced like voxel mountains and coloured by height and slope
+  - **GPU-displaced water waves** (custom shader on a physically based material) with crest foam and a procedurally generated ripple normal map
   - a **physically based sky** with a sun position per chapter, used as an environment map for reflections
   - **post-processing**: bloom for beacons, lanterns and fires, ACES filmic tone mapping, a vignette and a red damage flash
   - **weather**: rain, lightning with thunder in the storm chapter, and dense fog with a boat searchlight in Fog Bank
@@ -69,7 +74,8 @@ LastLight/
 ├── css/style.css       # large, high-contrast UI styles
 ├── js/
 │   ├── main.js         # game flow, gameplay loop, HUD, hands-free menus, calibration
-│   ├── world.js        # Three.js scene: sea, shore camp, Mira's boat, level builder
+│   ├── world.js        # Three.js scene: water, sky, effects, shore camp, Mira's boat, level builder
+│   ├── terrain.js      # river-valley heightmap, rivers and lakes, forest, villages, minimap image
 │   ├── head.js         # webcam head tracking (MediaPipe) + One Euro filter + calibration maths
 │   ├── audio.js        # synthesised sound effects and positional fog whistles
 │   └── config.js       # settings, chapter data, garage upgrades, save data
