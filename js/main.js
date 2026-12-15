@@ -1,14 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216b";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216b";
-import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216b";
+import { settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216c";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216c";
+import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216c";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality,
-} from "./world.js?v=20261216b";
-import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216b";
+} from "./world.js?v=20261216c";
+import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216c";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216b";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216c";
 
 const $ = (id) => document.getElementById(id);
 
@@ -407,9 +407,10 @@ function updatePlay(dt, t) {
   // speed: bend down = full speed, open mouth = brake, otherwise cruise
   const sp = settings.useHead ? (head.face ? headSpeed() : 0) : keySpeed();
   const cruise = game.maxSpeed * 0.55;
-  let target = sp < 0 ? 0 : cruise + (game.maxSpeed - cruise) * sp;
+  const top = game.maxSpeed * 2.0;   // FAST mode: double the engine rating
+  let target = sp < 0 ? 0 : cruise + (top - cruise) * Math.min(1, sp * 1.4);
   if ((nearPerson || nearDock) && sp >= 0) target = Math.min(target, 4.5);
-  game.speed += (target - game.speed) * Math.min(1, dt * (sp < 0 ? 3 : 1.5));
+  game.speed += (target - game.speed) * Math.min(1, dt * (sp < 0 ? 3 : sp > 0.15 ? 2.6 : 1.5));
   if (sp > 0.15 && !(game.throttle > 0.15)) tone(180, 0.5, "sawtooth", 0.05, 0, 0, 420);        // boost whoosh
   if (sp < 0 && !(game.throttle < 0)) tone(300, 0.45, "triangle", 0.06, 0, 0, 90);               // brake
   game.throttle = sp;
@@ -570,9 +571,9 @@ function updatePlay(dt, t) {
 const camPos = new THREE.Vector3(0, 12, 72), camLook = new THREE.Vector3();
 function updateCamera(dt) {
   fwd.set(-Math.sin(game.heading), 0, -Math.cos(game.heading));
-  const desired = boat.position.clone().addScaledVector(fwd, -15 - (game.speed || 0) * 0.25);
+  const desired = boat.position.clone().addScaledVector(fwd, -15 - Math.min(30, game.speed || 0) * 0.25);
   desired.y = Math.max(7.5 + (game.speed || 0) * 0.1, groundH(desired.x, desired.z) + 4);   // never inside a hill
-  const fov = 58 + (mode === "play" ? (game.speed || 0) * 0.6 : 0);
+  const fov = 58 + (mode === "play" ? Math.min(30, game.speed || 0) * 0.55 : 0);
   if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
   camPos.lerp(desired, Math.min(1, dt * 2.5));
   camera.position.copy(camPos);

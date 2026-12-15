@@ -8,9 +8,9 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { sfx } from "./audio.js?v=20261216b";
-import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261216b";
-import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261216b";
+import { sfx } from "./audio.js?v=20261216c";
+import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261216c";
+import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261216c";
 export { groundH, isWater, MAP };
 export { THREE };
 
