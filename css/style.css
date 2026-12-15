@@ -135,3 +135,49 @@ h1 span { color: var(--accent); text-shadow: 0 0 30px rgba(255,138,31,0.75), 0 0
   background: rgba(0,60,120,0.72); border: 1px solid rgba(120,190,255,0.6); border-radius: 12px; padding: 8px 12px; color: #e8f4ff;
   backdrop-filter: blur(8px); box-shadow: 0 0 20px rgba(0,113,197,0.45); }
 #intelBadge b { color: #7fd4ff; }
+
+/* ---------------------------------------------------------------- Intel AI PC mode */
+#intelBadge { width: 330px; padding: 10px 12px; }
+#intelBadge .ihTitle { font-weight: 800; letter-spacing: 0.08em; font-size: 13px; color: #7fd4ff; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+#intelBadge .ihTitle span { font-weight: 500; letter-spacing: 0; color: #9fc6e6; font-size: 11px; }
+#intelBadge .ihRow { display: flex; gap: 9px; align-items: flex-start; margin: 5px 0; }
+#intelBadge .ihInfo { font-size: 12px; color: #cfe6ff; }
+#intelBadge .ihGen { font-size: 12px; color: #e3d1ff; margin-top: 4px; }
+#intelBadge canvas { display: block; margin-top: 6px; width: 100%; height: 34px; }
+#intelBadge .aiTag { background: rgba(255,200,60,0.18); color: #ffd36b; border-radius: 6px; padding: 0 5px; font-weight: 700; }
+#intelBadge.compact { width: auto; }
+#intelBadge.compact .ihRow, #intelBadge.compact canvas, #intelBadge.compact .ihGen { display: none; }
+.chip { flex: none; min-width: 38px; text-align: center; font-weight: 800; font-size: 12px; border-radius: 7px; padding: 3px 6px; color: #04121f; }
+.chip.npu { background: linear-gradient(135deg, #ffd36b, #ff9f1c); }
+.chip.gpu { background: linear-gradient(135deg, #7fd4ff, #3a8dff); }
+.chip.cpu { background: linear-gradient(135deg, #b5f5c8, #3ddc84); }
+#sIntel { background: radial-gradient(ellipse at 50% 30%, rgba(0,113,197,0.45), rgba(2,10,24,0.94) 70%); }
+#sIntel .bootKicker { letter-spacing: 0.35em; font-weight: 800; color: #7fd4ff; font-size: 18px; }
+#sIntel h2 { margin: 4px 0 18px; }
+#bootCards { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.bootCard { width: 270px; min-height: 150px; border-radius: 18px; padding: 16px; text-align: left; background: rgba(10,30,60,0.7);
+  border: 1px solid rgba(120,190,255,0.25); opacity: 0.25; transform: translateY(12px) scale(0.97); transition: all 0.5s cubic-bezier(.2,.9,.3,1.3); position: relative; }
+.bootCard.on { opacity: 1; transform: none; border-color: rgba(120,190,255,0.8); box-shadow: 0 0 34px rgba(0,140,255,0.45); }
+.bootCard.npu.on { box-shadow: 0 0 40px rgba(255,170,40,0.55); border-color: rgba(255,200,90,0.9); }
+.bootCard .chip { display: inline-block; font-size: 15px; padding: 4px 10px; }
+.bootCard .bcName { font-weight: 700; font-size: 19px; margin: 10px 0 6px; color: #fff; }
+.bootCard .bcRole { font-size: 14px; color: #bcd8f2; }
+.bootCard .bcOk { position: absolute; right: 14px; top: 16px; font-size: 12px; font-weight: 800; color: #3ddc84; opacity: 0; transition: opacity 0.4s 0.3s; }
+.bootCard.on .bcOk { opacity: 1; }
+#bootLog { margin: 18px auto 6px; max-width: 860px; text-align: left; font-family: ui-monospace, Consolas, monospace; font-size: 14px; color: #a9d4ff; min-height: 150px; }
+#bootLog > div { animation: bootIn 0.3s ease-out; padding: 1px 0; }
+#bootLog .d { font-weight: 800; border-radius: 5px; padding: 0 6px; color: #04121f; background: #3ddc84; }
+#bootLog .d.npu { background: #ffb23e; } #bootLog .d.gpu { background: #6cc3ff; } #bootLog i { color: #6f93b5; }
+#bootReady { font-weight: 800; letter-spacing: 0.2em; color: #3ddc84; transition: opacity 0.5s; margin: 6px 0 10px; }
+@keyframes bootIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+#smilePrompt { display: none; position: absolute; top: 96px; left: 50%; transform: translateX(-50%); gap: 14px; align-items: center;
+  background: rgba(40,20,60,0.78); border: 1px solid rgba(255,210,120,0.7); border-radius: 16px; padding: 10px 18px; font-size: 18px;
+  box-shadow: 0 0 26px rgba(255,190,80,0.35); animation: smilePulse 1.6s ease-in-out infinite; }
+#smileFace { font-size: 40px; }
+.spBar { margin-top: 6px; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.2); overflow: hidden; width: 260px; }
+#smileFill { height: 100%; width: 0; background: linear-gradient(90deg, #ffd166, #3ddc84); }
+@keyframes smilePulse { 50% { box-shadow: 0 0 40px rgba(255,190,80,0.6); } }
+.genTag { display: block; margin-top: 4px; font-size: 13px; color: #d9c2ff; font-weight: 600; }
+.genTag.live::after { content: " ▍"; animation: blink 0.8s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+#resIntel { color: #9fd8ff; max-width: 900px; margin: 8px auto; font-size: 18px; }

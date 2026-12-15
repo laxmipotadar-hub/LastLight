@@ -5,7 +5,7 @@
 //   bend your head DOWN (or lean in)     -> full speed
 //   open your MOUTH                      -> brake / stop
 // Calibration only measures how far each player can comfortably move.
-import { settings } from "./config.js?v=20261215c";
+import { settings } from "./config.js?v=20261216a";
 
 const MP_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MP_WASM = MP_URL + "/wasm";
@@ -26,15 +26,22 @@ class OneEuro {
 
 // yaw: nose offset between the cheeks (+ = turned to the player's LEFT, because the camera image is not mirrored)
 // roll: angle of the eye line (+ = tilted to the player's LEFT)
-export const head = { yaw: 0, pitch: 0, roll: 0, mouth: 0, size: 0, face: false, lastSeen: 0, ready: false, source: "mediapipe", intel: null };
+export const head = { yaw: 0, pitch: 0, roll: 0, mouth: 0, size: 0, face: false, lastSeen: 0, ready: false, source: "mediapipe", intel: null,
+  gazeX: 0, gazeY: 0, hasGaze: false, happy: 0, emo: null, info: null, genai: null };
 export const calib = {
   yaw0: 0, pitch0: 0, roll0: 0, mouth0: 0.02, size0: 0.3,
   rangeL: 0.6, rangeR: 0.6,          // comfortable steering range (steer-signal units)
   mouthOpen: 0.09, pitchDown: 0.06, // thresholds measured in calibration (relative to neutral)
   flip: 1, pitchSign: 1,            // only the Intel tracker needs these (its angle signs are learned in calibration)
+  gaze0: 0, gazeFlip: 1,            // Intel eye-gaze model: neutral gaze and direction, learned in calibration
 };
 
-const f = { yaw: new OneEuro(), pitch: new OneEuro(), roll: new OneEuro(), mouth: new OneEuro(2, 4), size: new OneEuro(0.8, 2) };
+const f = { yaw: new OneEuro(), pitch: new OneEuro(), roll: new OneEuro(), mouth: new OneEuro(2, 4), size: new OneEuro(0.8, 2),
+  gx: new OneEuro(1.2, 3), gy: new OneEuro(1.2, 3), happy: new OneEuro(1.5, 1) };
+let intelWS = null;
+const radioListeners = new Set();
+export function onRadio(fn) { radioListeners.add(fn); return () => radioListeners.delete(fn); }
+export function intelSend(obj) { try { if (intelWS && intelWS.readyState === 1) { intelWS.send(JSON.stringify(obj)); return true; } } catch (e) {} return false; }
 let landmarker = null, lastVideoTime = -1, video = null;
 
 export async function startHead(videoEl) {
@@ -55,13 +62,18 @@ export function startIntel(url = "ws://127.0.0.1:8766", timeoutMs = 4000) {
     let ws, opened = false;
     try { ws = new WebSocket(url); } catch (e) { reject(e); return; }
     const timer = setTimeout(() => { if (!opened) { try { ws.close(); } catch (e) {} reject(new Error("no tracker")); } }, timeoutMs);
-    ws.onopen = () => { opened = true; clearTimeout(timer); head.source = "intel"; head.ready = true; resolve(); };
+    ws.onopen = () => { opened = true; clearTimeout(timer); intelWS = ws; head.source = "intel"; head.ready = true; resolve(); };
     ws.onerror = () => { if (!opened) { clearTimeout(timer); reject(new Error("no tracker")); } };
     ws.onclose = () => { if (opened) { head.face = false; head.intel = { ...(head.intel || {}), disconnected: true }; } };
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       const now = performance.now(), t = now / 1000;
+      if (m.type === "hello") { head.info = m; head.genai = m.genai; return; }
+      if (m.type === "genai") { head.genai = m; return; }
+      if (m.type === "radio") { radioListeners.forEach((fn) => fn(m)); return; }
       head.intel = m;
+      if (m.face && m.gaze) { head.gazeX = f.gx.filter(m.gaze[0], t); head.gazeY = f.gy.filter(m.gaze[1], t); head.hasGaze = true; }
+      if (m.face && m.emo) { head.emo = m.emo; head.happy = f.happy.filter(m.emo[1], t); }
       if (m.face && m.yaw !== undefined) {
         // degrees -> the same units the webcam (MediaPipe) path produces
         head.yaw = f.yaw.filter(m.yaw / 90, t);
@@ -125,4 +137,10 @@ export function headSpeed() {
   const down = (head.pitch - calib.pitch0) / pd;
   const lean = (head.size / Math.max(1e-3, calib.size0) - 1) / 0.18;
   return Math.max(0, Math.min(1, Math.max(down, lean)));
+}
+
+// Eye gaze, -1 (looking left) .. +1 (right), relative to the calibrated neutral gaze. 0 when there is no gaze model.
+export function gazeSteer() {
+  if (!head.hasGaze) return 0;
+  return Math.max(-1, Math.min(1, calib.gazeFlip * (head.gazeX - calib.gaze0) / 0.32));
 }

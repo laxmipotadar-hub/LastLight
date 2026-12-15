@@ -8,9 +8,9 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { sfx } from "./audio.js?v=20261215c";
-import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261215c";
-import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261215c";
+import { sfx } from "./audio.js?v=20261216a";
+import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261216a";
+import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261216a";
 export { groundH, isWater, MAP };
 export { THREE };
 
@@ -699,6 +699,14 @@ export function updateWorld(dt, t, focus) {
 }
 window.__lastlightStrike = () => { nextFlash = 0; };   // debug helper for testing
 export function strike() { nextFlash = 0; }
+// Eye-gaze searchlight (Intel mode): yaw in radians relative to the boat, + = left. Smoothly follows the eyes.
+let beamYaw = 0;
+export function aimSearchlight(yaw, dt) {
+  beamYaw += (yaw - beamYaw) * Math.min(1, dt * 8);
+  searchBeam.rotation.y = beamYaw;
+  searchLight.target.position.set(-Math.sin(beamYaw) * 30, 0, -Math.cos(beamYaw) * 30);
+  return beamYaw;
+}
 export function setDockMarkers(v) { for (const f of dockFx) { if (f.a) { f.a.visible = v; f.b.visible = v; f.beam.visible = v; } } }
 export function sparks(p, n = 14) { for (let i = 0; i < n; i++) spray.emit(p.x, p.y, p.z, (Math.random() - 0.5) * 5, 2 + Math.random() * 4, (Math.random() - 0.5) * 5, 0.5 + Math.random() * 0.4, 1, 0.6, 0.15); }
 export { lighthouse, house as makeHouse, std as stdMat, glow as glowMat };

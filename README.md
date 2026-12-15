@@ -25,11 +25,21 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 - **Stars, coins and progress** saved in the browser; the relief camp on the shore grows as you rescue more people
 - **Story** told through chapter intros, radio hints from Captain Leela and lines from rescued villagers
 
-## ⚡ Intel AI PC mode (OpenVINO on the NPU)
+## ⚡ Intel AI PC mode (OpenVINO on the NPU, Arc GPU, Core Ultra CPU)
 
-On an Intel Core Ultra laptop, head tracking can run on the **NPU (Intel AI Boost)** using **Intel OpenVINO** and three Intel pre-trained models: face-detection-retail-0004, head-pose-estimation-adas-0001 and facial-landmarks-35-adas-0002. Double-click `intel\run_intel.bat`, then choose **⚡ Intel AI PC mode** in the game. A live badge shows which Intel device each model runs on and its latency, and `intel\benchmark.bat` compares NPU, GPU and CPU.
+On an Intel Core Ultra laptop, Last Light uses all three engines of the chip:
+- **NPU (Intel AI Boost)** runs five Intel vision models on every webcam frame:
+  - head pose to steer
+  - landmarks for the mouth brake
+  - **eye gaze to aim the searchlight and spot survivors**
+  - **emotion so a smile calms a frightened survivor**
+- The NPU also runs a small LLM through **OpenVINO GenAI** that writes Leela's radio lines live.
+- **Intel Arc GPU** renders the 3D storm.
+- **CPU** runs the game.
 
-Full setup, proof checklist and demo tips: [intel/README_INTEL.md](intel/README_INTEL.md)
+An "AI PC check" screen, a live silicon HUD, the results screen and `intel\benchmark.bat` show the real devices and numbers.
+
+Double-click `intel\run_intel.bat`, then choose **⚡ Intel AI PC mode**. Setup, proof checklist and demo script: [intel/README_INTEL.md](intel/README_INTEL.md)
 
 ## How to play
 

@@ -7,7 +7,7 @@
 <meta name="description" content="A 3D rescue game you play with head movement only. Built for Game for Good 2026, AccessQuest track.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261215c">
+<link rel="stylesheet" href="css/style.css?v=20261216a">
 <script>
   window.addEventListener("error", (e) => { const d = document.getElementById("loadErr"); if (d) { d.style.display = "block"; d.textContent = "Something failed to load: " + (e.message || "") + " (press Ctrl+Shift+R to reload)"; } });
 </script>
@@ -36,6 +36,7 @@
   <div id="seats"><div class="label">Seats</div><div id="seatIcons"></div></div>
   <div id="speedLbl" class="spd cruise">CRUISE</div>
   <div id="headind"><div class="cap">head input</div><div class="track"></div><div class="dot" id="headDot"></div></div>
+  <div id="smilePrompt"><div id="smileFace">😟</div><div><b>The survivor is terrified.</b><br>Smile at them to calm them down<div class="spBar"><div id="smileFill"></div></div></div></div>
   <div id="hullbox"><div class="label">Hull</div><div id="hullbar"><div id="hullfill"></div></div><div id="hullnum">100 / 100</div></div>
 </div>
 
@@ -58,6 +59,16 @@
   <div id="loadMsg">Starting camera and head tracking…</div>
   <div class="small" id="loadHint">Allow camera access when the browser asks. Nothing is recorded or uploaded: tracking runs on your device.</div>
   <div class="row" id="loadFallback" style="display:none"><button class="btn" data-act="startKeys"><div class="fill"></div><span class="lbl">Use keyboard instead</span></button></div>
+</div>
+
+<!-- Intel AI PC check: built from the real hardware the tracker reports -->
+<div class="screen" id="sIntel">
+  <div class="bootKicker">INTEL® AI PC CHECK</div>
+  <h2>Three engines, one rescue</h2>
+  <div id="bootCards"></div>
+  <div id="bootLog"></div>
+  <div id="bootReady">ALL SYSTEMS READY · STARTING CALIBRATION</div>
+  <div class="row"><button class="btn" data-act="bootGo"><div class="fill"></div><span class="lbl">Continue ▶</span></button></div>
 </div>
 
 <!-- Calibration -->
@@ -150,6 +161,7 @@
   <div class="stat" id="resSaved"></div>
   <div class="stat" id="resCoins"></div>
   <div class="stat" id="resTime"></div>
+  <div class="stat" id="resIntel" style="display:none"></div>
   <div id="resEnd"></div>
   <div class="row">
     <button class="btn" id="nextBtn" data-act="next"><div class="fill"></div><span class="lbl">▶ Next chapter</span></button>
@@ -159,6 +171,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=20261215c"></script>
+<script type="module" src="js/main.js?v=20261216a"></script>
 </body>
 </html>

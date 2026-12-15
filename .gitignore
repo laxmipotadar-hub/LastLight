@@ -7,3 +7,4 @@ intel/.venv/
 intel/models/
 intel/benchmark_results.md
 __pycache__/
+intel/.ovcache/

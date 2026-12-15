@@ -1,11 +1,15 @@
-"""Download the Intel Open Model Zoo models used by the Last Light head tracker.
+"""Download the Intel models used by Last Light's Intel AI PC engine.
 
-    python intel/download_models.py
+    python intel/download_models.py           # the 5 vision models (about 10 MB)
+    python intel/download_models.py --genai   # + the small LLM for Leela's radio (about 1 GB, OpenVINO GenAI)
 
-Models (all Intel pre-trained, OpenVINO IR, FP16):
-  face-detection-retail-0004      finds the face in the webcam frame
-  head-pose-estimation-adas-0001  yaw / pitch / roll of the head, in degrees
-  facial-landmarks-35-adas-0002   35 face points (used for the mouth-open brake)
+Vision models (Intel Open Model Zoo, OpenVINO IR, FP16):
+  face-detection-retail-0004        finds the face in the webcam frame
+  head-pose-estimation-adas-0001    yaw / pitch / roll of the head, in degrees
+  facial-landmarks-35-adas-0002     35 face points (mouth-open brake, eye crops)
+  gaze-estimation-adas-0002         where the eyes are looking (aims the searchlight)
+  emotions-recognition-retail-0003  neutral / happy / sad / surprise / anger (smile to calm survivors)
+LLM (OpenVINO pre-converted INT4 model from Hugging Face): see LLM_REPOS below.
 """
 import shutil
 import subprocess
@@ -13,7 +17,11 @@ import sys
 import urllib.request
 from pathlib import Path
 
-MODELS = ["face-detection-retail-0004", "head-pose-estimation-adas-0001", "facial-landmarks-35-adas-0002"]
+MODELS = ["face-detection-retail-0004", "head-pose-estimation-adas-0001", "facial-landmarks-35-adas-0002",
+          "gaze-estimation-adas-0002", "emotions-recognition-retail-0003"]
+REQUIRED = MODELS[:3]
+# First one that downloads wins. The "-cw-" (channel-wise symmetric INT4) builds are the ones meant for the NPU.
+LLM_REPOS = ["OpenVINO/Qwen2.5-1.5B-Instruct-int4-cw-ov", "OpenVINO/Qwen2.5-1.5B-Instruct-int4-ov", "OpenVINO/TinyLlama-1.1B-Chat-v1.0-int4-ov"]
 OUT = Path(__file__).resolve().parent / "models"
 # Open Model Zoo has published the same IR files under a few release folders over the years.
 RELEASES = ["2023.0", "2022.3", "2022.1", "2021.4"]
@@ -48,8 +56,36 @@ def try_omz(name: str) -> bool:
     return True
 
 
+def get_llm(repo=None) -> bool:
+    dest = OUT / "llm"
+    if (dest / "openvino_model.xml").exists():
+        print(f"  [ok] LLM already downloaded ({(dest / 'SOURCE.txt').read_text().strip() if (dest / 'SOURCE.txt').exists() else dest})")
+        return True
+    try:
+        from huggingface_hub import snapshot_download
+    except ImportError:
+        print("  [!!] pip install huggingface_hub  (needed for the LLM download)")
+        return False
+    for r in ([repo] if repo else LLM_REPOS):
+        try:
+            print(f"  downloading {r} (about 1 GB, one time only)...")
+            snapshot_download(r, local_dir=str(dest))
+            if (dest / "openvino_model.xml").exists():
+                (dest / "SOURCE.txt").write_text(r)
+                print(f"  [ok] LLM {r}")
+                return True
+        except Exception as e:
+            print(f"  [..] {r}: {str(e).splitlines()[0][:100]}")
+    print("  [!!] could not download an LLM. Leela's radio will use her scripted lines.")
+    return False
+
+
 def main() -> int:
     OUT.mkdir(exist_ok=True)
+    args = sys.argv[1:]
+    if "--genai" in args:
+        repo = args[args.index("--repo") + 1] if "--repo" in args else None
+        get_llm(repo)
     ok_all = True
     for name in MODELS:
         if (OUT / f"{name}.xml").exists() and (OUT / f"{name}.bin").exists():
@@ -69,8 +105,9 @@ def main() -> int:
             print(f"  [ok] {name}  <- omz_downloader")
             done = True
         if not done:
-            ok_all = False
-            print(f"  [!!] could not download {name}")
+            if name in REQUIRED:
+                ok_all = False
+            print(f"  [!!] could not download {name}" + ("" if name in REQUIRED else " (optional: that feature stays off)"))
     if not ok_all:
         print("\nSome models are missing. Options:\n"
               "  1) pip install openvino-dev  then run this script again (it will use omz_downloader)\n"

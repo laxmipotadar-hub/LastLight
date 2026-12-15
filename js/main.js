@@ -1,13 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js?v=20261215c";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled } from "./audio.js?v=20261215c";
-import { head, calib, startHead, startIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal } from "./head.js?v=20261215c";
+import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js?v=20261216a";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled } from "./audio.js?v=20261216a";
+import { head, calib, startHead, startIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216a";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
-  splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld,
-} from "./world.js?v=20261215c";
+  splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight,
+} from "./world.js?v=20261216a";
+import { ai, detectGPU, showBoot, finishBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216a";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261215c";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216a";
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,6 +18,7 @@ addEventListener("keydown", (e) => {
   keys[e.key.toLowerCase()] = true;
   if ((e.key === "p" || e.key === "P" || e.key === "Escape") && mode === "play") pause("Paused.");
   if (e.key === "Escape" && mode === "cinematic") skipCinematic();
+  if ((e.key === "i" || e.key === "I") && head.source === "intel") toggleCompact();
   if (e.key === "Enter") { const b = visibleButtons()[0]; if (b) activate(b); }
 });
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
@@ -41,6 +43,7 @@ function startLevel(i) {
   boat.position.set(0, 0, 55); boat.rotation.y = 0;
   seatModels.forEach((s) => (s.visible = false));
   showUpgrades(save.up); showCamp(save.rescued);
+  resetLevelStats(); game.radioT = 0; game.comfort = null; game.lastHitRadio = -99;
   updateHUD();
 }
 
@@ -53,6 +56,24 @@ function say(who, text, ms = 4500) {
     if (window.speechSynthesis && who === "Leela") { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); }
   } catch (e) { /* no speech */ }
 }
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+// Leela's live radio: text streams in while the LLM on the laptop writes it, then she speaks it.
+setRadioSink((text, meta, done) => {
+  const el = $("subtitle"), d = (head.genai && head.genai.device) || "NPU";
+  const tag = meta ? `<span class="genTag">✨ written live by generative AI on the ${esc(meta.device)} · ${(meta.ms / 1000).toFixed(1)} s · ${meta.tps} tokens/s</span>`
+    : `<span class="genTag live">✨ generating on the ${esc(d)}…</span>`;
+  el.innerHTML = `<b>Leela 📻:</b> ${esc(text)} ${tag}`; el.style.display = "block"; clearTimeout(subTimer);
+  if (done) {
+    subTimer = setTimeout(() => (el.style.display = "none"), 7000);
+    try { if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } } catch (e) { /* no speech */ }
+  }
+});
+function radioCtx() {
+  const a = level.atmo;
+  return { chapter: level.name, left: remaining(), saved: game.saved, hull: Math.round((game.hull / game.maxHull) * 100),
+    weather: a.storm ? "storm, thunder and big waves" : a.searchlight === 2 ? "thick fog" : a.rain > 0.5 ? "heavy rain at dusk" : "rain" };
+}
+const radio = (event, gap) => mode === "play" && requestRadio(event, radioCtx(), game.time, gap);
 function toast(text, ms = 1800) {
   const el = $("toast"); el.textContent = text; el.style.display = "block";
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.display = "none"), ms);
@@ -94,7 +115,7 @@ function drawMinimap() {
 }
 
 // ---------------------------------------------------------------- screens and dwell-to-select buttons
-const screens = ["sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults", "sCine"];
+const screens = ["sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults", "sCine", "sIntel"];
 function show(id) {
   screens.forEach((s) => $(s).classList.toggle("show", s === id));
   $("hud").style.display = (id === null || id === "sPause" || id === "sCount") ? "block" : "none";
@@ -133,6 +154,7 @@ function activate(btn) {
   audio(); startLoops(); startMusic(); sfx.select();
   if (act === "startHead") beginHead();
   else if (act === "startIntel") beginIntel();
+  else if (act === "bootGo") finishBoot();
   else if (act === "startKeys") { settings.useHead = false; playIntro(openMenu); }
   else if (act === "story") playIntro(openMenu);
   else if (act === "skipCine") skipCinematic();
@@ -213,8 +235,9 @@ async function beginIntel() {
   $("loadMsg").textContent = "Connecting to the Intel OpenVINO tracker…";
   $("loadHint").textContent = "It runs the head-tracking AI on this laptop's Intel NPU.";
   try {
-    await startIntel(); settings.useHead = true; $("intelBadge").style.display = "block";
-    startCalib(() => playIntro(openMenu));
+    await startIntel(); settings.useHead = true;
+    mode = "boot"; show("sIntel");
+    showBoot(() => startCalib(() => playIntro(openMenu)));
   } catch (e) {
     $("loadMsg").textContent = "Intel tracker not found.";
     $("loadHint").innerHTML = "On the Intel AI PC, double-click <b>intel\\run_intel.bat</b> in the project folder and wait for the line <i>WebSocket: ws://127.0.0.1:8766</i>. Then try again, or play with the keyboard below.";
@@ -247,9 +270,9 @@ function updateCalib(dt) {
   cal.wait += dt;
   const a = cal.acc, add = (k, v) => (a[k] = (a[k] || 0) + v);
   let ok = false;
-  if (cal.step === 0) { ok = true; add("yaw", head.yaw); add("pitch", head.pitch); add("roll", head.roll); add("mouth", head.mouth); add("size", head.size); }
+  if (cal.step === 0) { ok = true; add("yaw", head.yaw); add("pitch", head.pitch); add("roll", head.roll); add("mouth", head.mouth); add("size", head.size); add("gx", head.gazeX); }
   else if (cal.step === 1) {
-    if (head.source === "intel") { calib.flip = 1; const sg = steerSignal(); ok = Math.abs(sg) > 0.3; if (ok) add("s", sg); }
+    if (head.source === "intel") { calib.flip = 1; const sg = steerSignal(); ok = Math.abs(sg) > 0.3; if (ok) { add("s", sg); add("gx", head.gazeX); } }
     else { const sg = steerSignal(); ok = sg < -0.22; if (ok) add("s", sg); }
   }
   else if (cal.step === 2) { const sg = steerSignal(); ok = sg > 0.22; if (ok) add("s", sg); }
@@ -260,9 +283,12 @@ function updateCalib(dt) {
   const skip = cal.step >= 3 && cal.wait > 9;   // brake / boost steps are optional
   if (cal.t >= HOLD[cal.step] || skip) {
     const n = Math.max(1, cal.n);
-    if (cal.step === 0) Object.assign(calib, { yaw0: a.yaw / n, pitch0: a.pitch / n, roll0: a.roll / n, mouth0: a.mouth / n, size0: a.size / n });
+    if (cal.step === 0) Object.assign(calib, { yaw0: a.yaw / n, pitch0: a.pitch / n, roll0: a.roll / n, mouth0: a.mouth / n, size0: a.size / n, gaze0: a.gx / n });
     else if (cal.step === 1) {
-      if (head.source === "intel") { calib.flip = a.s < 0 ? 1 : -1; calib.rangeL = Math.max(0.3, Math.abs(a.s / n) * 0.85); }
+      if (head.source === "intel") {
+        calib.flip = a.s < 0 ? 1 : -1; calib.rangeL = Math.max(0.3, Math.abs(a.s / n) * 0.85);
+        const dg = a.gx / n - calib.gaze0; if (head.hasGaze && Math.abs(dg) > 0.02) calib.gazeFlip = dg > 0 ? -1 : 1;   // looking left = negative
+      }
       else calib.rangeL = Math.max(0.3, -a.s / n * 0.85);
     }
     else if (cal.step === 2) calib.rangeR = Math.max(0.3, a.s / n * 0.85);
@@ -288,6 +314,7 @@ function updateStory(dt) {
 function beginPlay() {
   mode = "play"; show(null);
   setTimeout(() => say("Leela", level.intro, 5500), 500);
+  game.radioT = 0;
 }
 function pause(why) { if (mode !== "play") return; mode = "paused"; $("pauseWhy").textContent = why; refreshSettings(); show("sPause"); }
 let countT = 0;
@@ -307,6 +334,7 @@ function finish() {
   $("resCoins").textContent = `Coins earned: ${game.coins} (includes ${bonus} star bonus)`;
   const tt = Math.round(game.time + game.penalty);
   $("resTime").textContent = `Time: ${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, "0")}`;
+  $("resIntel").innerHTML = head.source === "intel" ? intelSummary() : ""; $("resIntel").style.display = head.source === "intel" ? "block" : "none";
   const last = levelIndex >= LEVELS.length - 1;
   $("nextBtn").style.display = last ? "none" : "";
   $("resEnd").textContent = last ? "You finished the demo! Appa is still out there: Chapters 4 to 6 are coming." : "";
@@ -368,6 +396,25 @@ function updatePlay(dt, t) {
   boatVis.rotation.x = -sl * 0.9 - game.speed * 0.004; boatVis.rotation.z = sr * 0.9 + steer * 0.1;
   emitWake(dt, boat.position, game.heading, game.speed);
 
+  // Intel AI PC: the searchlight follows the player's EYES (gaze-estimation-adas-0002 on the NPU)
+  const useGaze = head.source === "intel" && head.hasGaze && head.face;
+  const beam = aimSearchlight(useGaze ? -gazeSteer() * 0.75 : -steer * 0.3, dt);
+  // Intel AI PC: a frightened survivor calms down when you SMILE at them (emotions-recognition-retail-0003 on the NPU)
+  if (game.comfort) {
+    const c = game.comfort; c.t -= dt;
+    c.acc = head.happy > 0.5 ? c.acc + dt : Math.max(0, c.acc - dt * 0.5);
+    $("smileFill").style.width = Math.min(100, (c.acc / 0.9) * 100) + "%";
+    $("smileFace").textContent = head.happy > 0.5 ? "🙂" : "😟";
+    if (c.acc >= 0.9) {
+      game.comfort = null; ai.calmed++; game.coins += 8; sfx.coin(); $("smilePrompt").style.display = "none";
+      toast("😊 Your smile calmed them +8", 2200); say("Rescued villager", ["…okay. I'm okay. Thank you.", "Your smile… I feel safe now.", "Thank you, Mira. I can breathe again."][ai.calmed % 3], 3000);
+      radio("calm", 10); updateHUD();
+    } else if (c.t <= 0) { game.comfort = null; $("smilePrompt").style.display = "none"; }
+  }
+  // Leela checks in on the radio now and then (an LLM on the laptop writes each line)
+  game.radioT += dt;
+  if (game.radioT > 45) { game.radioT = 0; radio("checkin"); }
+
   // hazards
   for (const h of hazards) {
     h.m.position.y = h.rock ? 0.4 : waveH(h.x, h.z, t) + 0.2; if (!h.rock) h.fr.position.y = h.m.position.y - 0.1;
@@ -380,6 +427,7 @@ function updatePlay(dt, t) {
     game.lastHit = game.time; game.speed = 2; sfx.hit(); if (settings.shake) game.shake = 0.35;
     hitFlash(settings.calm ? 0.25 : 0.7); splash(new THREE.Vector3((boat.position.x + h.x) / 2, 0, (boat.position.z + h.z) / 2), 0xcfe6f2, 24);
     if (!settings.calm) { game.hull = Math.max(0, game.hull - h.dmg); toast(`Hull −${h.dmg}`); }
+    if (game.time - game.lastHitRadio > 40) { game.lastHitRadio = game.time; radio("hit", 8); }
     if (game.hull <= 0) {
       game.tows++; game.penalty += 30; game.hull = game.maxHull; boat.position.set(0, 0, 60); game.heading = 0; game.speed = 0;
       say("Arjun", "Got you! I towed you back to the dock and patched the hull. Your passengers are fine.");
@@ -403,6 +451,17 @@ function updatePlay(dt, t) {
     p.beacon.material.emissiveIntensity = ((t * 1.6 + p.x) % 1) < 0.5 ? 9 : 0.6;
     p.ring.material.opacity = 0.35 + Math.sin(t * 3 + p.z) * 0.2;
     const d = Math.hypot(p.x - boat.position.x, p.z - boat.position.z);
+    if (useGaze && !p.spotted) {   // look at someone with the searchlight to spot them
+      let diff = Math.atan2(-(p.x - boat.position.x), -(p.z - boat.position.z)) - (game.heading + beam);
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      p.spotT = Math.abs(diff) < 0.17 && d > 9 && d < 120 ? (p.spotT || 0) + dt : Math.max(0, (p.spotT || 0) - dt);
+      if (p.spotT > 0.6) {
+        p.spotted = true; ai.spotted++; game.coins += 3; sfx.coin();
+        if (isFinite(p.total)) p.distress = Math.min(p.total, p.distress + p.total * 0.25);
+        p.ring.material.color.setHex(0x7fd4ff); p.ring.material.opacity = 0.9;
+        toast("👁 Spotted with your eyes! +3 · more time for them", 2200); radio("spotted", 20); updateHUD();
+      }
+    }
     if (isFinite(p.total)) {
       if (!settings.calm) p.distress -= dt;
       const f = Math.max(0, p.distress / p.total);
@@ -432,6 +491,8 @@ function updatePlay(dt, t) {
         sfx.pick(); splash(new THREE.Vector3(p.x, 0, p.z), 0xbfe9ff);
         if (!game.firstPick) { game.firstPick = true; say("Rescued villager", "Thank you! My neighbours are still out there!"); }
         if (game.passengers >= game.seats) say("Leela", "Boat's full! Head for the green dock on the shore.");
+        if (head.source === "intel" && head.emo && head.face) { game.comfort = { t: 8, acc: 0 }; $("smilePrompt").style.display = "flex"; $("smileFill").style.width = "0"; }
+        if (remaining() === 1) setTimeout(() => radio("last", 6), 2500);
         updateHUD();
       }
     } else {
@@ -449,8 +510,9 @@ function updatePlay(dt, t) {
     if (atDock === DOCK) say("Paati", n > 1 ? `${n} more home! There is hot food for everyone.` : "Welcome home. Come and get warm.");
     else say("Medic", n > 1 ? `${n} more aboard the aid raft. We'll take care of them, go!` : "Got them. The aid raft is here whenever you need it.");
     showCamp(save.rescued + game.saved); updateHUD();
+    if (remaining() > 0) setTimeout(() => radio("dock", 10), 3200);
   }
-  if (remaining() === 0 && game.passengers === 0) { finish(); return; }
+  if (remaining() === 0 && game.passengers === 0) { game.comfort = null; $("smilePrompt").style.display = "none"; finish(); return; }
 }
 
 // ---------------------------------------------------------------- camera: follows the boat, never the head
@@ -470,15 +532,20 @@ function updateCamera(dt) {
 }
 
 // ---------------------------------------------------------------- main loop
+const CALSPEED = +(new URLSearchParams(location.search).get("calspeed") || 1);   // test hook
+window.__ll = { game, head, calib, ai, people: () => people, boat, setMode: (m) => (mode = m) };     // debug handle for automated tests
 startLevel(0);
-let last = performance.now(), hudT = 0, badgeT = 0;
+detectGPU();
+if (new URLSearchParams(location.search).get("tracker") === "intel") $("intelHint").style.display = "block";
+let last = performance.now(), hudT = 0, gameFps = 60;
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
+  const rawDt = Math.max(1e-3, (now - last) / 1000), dt = Math.min(0.05, rawDt); last = now; const t = now / 1000;
+  gameFps += (1 / rawDt - gameFps) * 0.05;
   pollHead(now);
   updateWorld(dt, t, boat.position);
   updateLoops(dt, { speed: game.speed || 0, maxSpeed: game.maxSpeed || 13, playing: mode === "play", ...(() => { const a = mode === "cinematic" ? cine.atmo : level.atmo; return { rain: a.rain, storm: a.storm, waves: a.waves }; })() });
   if (mode === "play") { updatePlay(dt, t); hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); } }
-  else if (mode === "calib") updateCalib(dt);
+  else if (mode === "calib") updateCalib(dt * CALSPEED);
   else if (mode === "story") updateStory(dt);
   else if (mode === "cinematic") { try { updateCinematic(dt, t); } catch (e) { console.error("Story error", e); skipCinematic(); } }
   else if (mode === "count") {
@@ -499,17 +566,12 @@ function frame(now) {
     if ($("speedLbl").textContent !== lbl) { $("speedLbl").textContent = lbl; $("speedLbl").className = "spd " + lbl.toLowerCase(); }
   }
   if (mode === "play" || mode === "paused" || mode === "count") drawMinimap();
-  if (head.source === "intel" && head.intel) {
-    badgeT += dt;
-    if (badgeT > 0.5) {
-      badgeT = 0; const m = head.intel, d = m.devices || {}, ms = m.ms || {};
-      $("intelBadge").innerHTML = m.disconnected ? "⚠ Intel tracker disconnected"
-        : `<b>⚡ Intel® OpenVINO™</b> head tracking<br>Pose + landmarks on <b>${d.pose}</b> · ${m.deviceName || ""}<br>` +
-          `${(ms.pose || 0).toFixed(1)} ms pose · ${(ms.lmk || 0).toFixed(1)} ms landmarks · face on ${d.face} · ${Math.round(m.fps || 0)} fps`;
-    }
+  if (head.source === "intel") {
+    const showBadge = !["cinematic", "boot", "title", "loading"].includes(mode);
+    $("intelBadge").style.display = showBadge ? "block" : "none";
+    if (showBadge) updateIntelHUD(dt, gameFps, mode === "play");
   }
   renderWorld(dt);
   requestAnimationFrame(frame);
-if (new URLSearchParams(location.search).get("tracker") === "intel") $("intelHint").style.display = "block";
 }
 requestAnimationFrame(frame);
