@@ -5,7 +5,7 @@
 //   bend your head DOWN (or lean in)     -> full speed
 //   open your MOUTH                      -> brake / stop
 // Calibration only measures how far each player can comfortably move.
-import { settings } from "./config.js?v=20261216c";
+import { settings } from "./config.js?v=20261216d";
 
 const MP_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MP_WASM = MP_URL + "/wasm";

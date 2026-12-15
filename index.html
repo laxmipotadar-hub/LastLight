@@ -7,7 +7,7 @@
 <meta name="description" content="A 3D rescue game you play with head movement only. Built for Game for Good 2026, AccessQuest track.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261216c">
+<link rel="stylesheet" href="css/style.css?v=20261216d">
 <script>
   window.addEventListener("error", (e) => { const d = document.getElementById("loadErr"); if (d) { d.style.display = "block"; d.textContent = "Something failed to load: " + (e.message || "") + " (press Ctrl+Shift+R to reload)"; } });
 </script>
@@ -23,6 +23,7 @@
 <div id="loadErr" style="display:none;position:fixed;top:10px;left:10px;right:10px;z-index:99;background:#7a1010;color:#fff;padding:10px 14px;border-radius:10px;font:16px system-ui"></div>
 <video id="cam" playsinline muted></video>
 <div id="cursor"></div>
+<div id="navHint"></div>
 
 <!-- In-game HUD -->
 <div id="intelBadge"></div>
@@ -52,7 +53,7 @@
   </div>
   <div class="row"><button class="btn sm" data-act="settings"><div class="fill"></div><span class="lbl">⚙ Settings</span></button></div>
   <div id="intelHint" class="small" style="display:none;color:#7fd4ff">The Intel tracker opened this page: choose <b>⚡ Intel AI PC mode</b>.</div>
-  <div class="small">Head mode needs one click to allow the camera (browsers require it). After that, everything is hands-free: hold your gaze on a button to select it.<br>Head controls: turn or tilt to steer · bend down to go fast · open your mouth to stop.<br>Keyboard: ← → steer · ↑ fast · ↓ or Space stop · P pause · Enter select.</div>
+  <div class="small">Head mode needs one click to allow the camera (browsers require it). After that, everything is hands-free: turn or tilt your head to move between buttons, open your mouth to select.<br>Head controls: turn or tilt to steer · bend down to go fast · open your mouth to stop.<br>Keyboard: ← → steer · ↑ fast · ↓ or Space stop · P pause · Enter select.</div>
 </div>
 
 <!-- Loading -->
@@ -129,7 +130,7 @@
 <!-- Pause -->
 <div class="screen" id="sPause">
   <h2>Paused</h2>
-  <div class="tag" id="pauseWhy">Rest your neck. Look back at the screen and hold your gaze on Resume.</div>
+  <div class="tag" id="pauseWhy">Rest your neck. Look back at the screen, then open your mouth on Resume.</div>
   <div class="row">
     <button class="btn" data-act="resume"><div class="fill"></div><span class="lbl">▶ Resume</span></button>
     <button class="btn" data-act="recal"><div class="fill"></div><span class="lbl">🎯 Recalibrate</span></button>
@@ -146,7 +147,7 @@
       <div class="setNow" id="setMode">Now using: keyboard</div>
       <div class="setBtns"><button class="btn sm" data-act="toKeys"><div class="fill"></div><span class="lbl">⌨ Switch to keyboard</span></button><button class="btn sm" data-act="toHead"><div class="fill"></div><span class="lbl">🙂 Switch to head tracking</span></button><button class="btn sm" data-act="toIntel"><div class="fill"></div><span class="lbl">⚡ Switch to Intel AI PC mode</span></button><button class="btn sm" data-act="recal"><div class="fill"></div><span class="lbl">🎯 Recalibrate head</span></button></div>
       <div class="setBtns"><button class="btn sm" data-act="invert"><div class="fill"></div><span class="lbl" id="invLbl">Invert steering: OFF</span></button><button class="btn sm" data-act="sensDown"><div class="fill"></div><span class="lbl">Sensitivity −</span></button><button class="btn sm" data-act="sensUp"><div class="fill"></div><span class="lbl">Sensitivity +</span></button><div class="setVal" id="sensLbl">100%</div></div>
-      <div class="setBtns"><button class="btn sm" data-act="deadDown"><div class="fill"></div><span class="lbl">Dead zone −</span></button><button class="btn sm" data-act="deadUp"><div class="fill"></div><span class="lbl">Dead zone +</span></button><div class="setVal" id="deadLbl">14%</div><button class="btn sm" data-act="dwellDown"><div class="fill"></div><span class="lbl">Button hold −</span></button><button class="btn sm" data-act="dwellUp"><div class="fill"></div><span class="lbl">Button hold +</span></button><div class="setVal" id="dwellLbl">1.2 s</div></div>
+      <div class="setBtns"><button class="btn sm" data-act="deadDown"><div class="fill"></div><span class="lbl">Dead zone −</span></button><button class="btn sm" data-act="deadUp"><div class="fill"></div><span class="lbl">Dead zone +</span></button><div class="setVal" id="deadLbl">14%</div><button class="btn sm" data-act="selectBy"><div class="fill"></div><span class="lbl" id="selLbl">Select by: opening mouth</span></button><button class="btn sm" data-act="dwellDown"><div class="fill"></div><span class="lbl">Button hold −</span></button><button class="btn sm" data-act="dwellUp"><div class="fill"></div><span class="lbl">Button hold +</span></button><div class="setVal" id="dwellLbl">1.2 s</div></div>
     </div>
     <div class="setSec"><h3>Gameplay &amp; display</h3>
       <div class="setBtns"><button class="btn sm" data-act="calm"><div class="fill"></div><span class="lbl" id="calmLbl">Calm mode: OFF</span></button><button class="btn sm" data-act="shake"><div class="fill"></div><span class="lbl" id="shakeLbl">Camera shake: ON</span></button><button class="btn sm" data-act="quality"><div class="fill"></div><span class="lbl" id="qualLbl">Graphics: High</span></button><button class="btn sm" data-act="intelHud"><div class="fill"></div><span class="lbl" id="hudLbl">Intel panel: Full</span></button></div>
@@ -187,6 +188,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=20261216c"></script>
+<script type="module" src="js/main.js?v=20261216d"></script>
 </body>
 </html>

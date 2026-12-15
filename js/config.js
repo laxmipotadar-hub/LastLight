@@ -12,9 +12,10 @@ export const settings = {
   volume: 0.9,     // master volume
   voices: true,    // spoken dialogue (browser text-to-speech)
   intelHud: "full",// Intel panel: full / compact / off
+  selectBy: "mouth", // menus: "mouth" = open your mouth to select, "hold" = hold still on a button
 };
 // Settings are remembered on this device.
-const SET_KEY = "lastlight-settings-v1", SAVED = ["sens", "dead", "invert", "calm", "dwell", "shake", "volume", "voices", "intelHud"];
+const SET_KEY = "lastlight-settings-v1", SAVED = ["sens", "dead", "invert", "calm", "dwell", "shake", "volume", "voices", "intelHud", "selectBy"];
 export const SETTING_DEFAULTS = Object.fromEntries(SAVED.map((k) => [k, settings[k]]));
 try { const s = JSON.parse(localStorage.getItem(SET_KEY) || "{}"); for (const k of SAVED) if (k in s) settings[k] = s[k]; } catch (e) { /* first run */ }
 export function storeSettings(extra = {}) {

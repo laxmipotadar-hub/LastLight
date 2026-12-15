@@ -1,14 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216c";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216c";
-import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216c";
+import { settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216d";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216d";
+import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216d";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality,
-} from "./world.js?v=20261216c";
-import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216c";
+} from "./world.js?v=20261216d";
+import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216d";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216c";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216d";
 
 const $ = (id) => document.getElementById(id);
 
@@ -125,29 +125,67 @@ function visibleButtons() {
   return [...document.querySelectorAll(".screen.show .btn")].filter((b) => b.offsetParent !== null && !b.disabled);
 }
 
-const cursor = { x: innerWidth / 2, y: innerHeight / 2, target: null, t: 0 };
+// Hands-free menus. The orange ring always sits ON a button:
+//   turn / tilt LEFT or RIGHT, bend DOWN or lift UP  -> jump to the next button in that direction
+//   open your MOUTH (and hold briefly)                 -> select   (or "hold still on a button" if chosen in Settings)
+const cursor = { x: innerWidth / 2, y: innerHeight / 2, focus: null, armed: true, repeatT: 0, sel: 0, mouthLock: true, t: 0, key: "" };
+const BACKS = ["back", "title", "loadBack", "calBack", "setBack", "quit"];
+const NAV_ON = 0.42, NAV_OFF = 0.22, MOUTH_HOLD = 0.35;
+function navMove(btns, dx, dy) {
+  const c = cursor.focus.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
+  let best = null, bs = 1e9;
+  for (const b of btns) {
+    if (b === cursor.focus) continue;
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2 - cx, y = r.top + r.height / 2 - cy;
+    const along = dx ? x * dx : y * dy, across = dx ? Math.abs(y) : Math.abs(x);
+    if (along < 8) continue;                                  // must lie in that direction
+    const score = along + across * 2.2;
+    if (score < bs) { bs = score; best = b; }
+  }
+  if (best) { cursor.focus = best; cursor.sel = 0; cursor.t = 0; sfx.tick(0.3); }
+}
+function clearBtn(b) { b.classList.remove("hot"); b.querySelector(".fill").style.width = "0"; }
 function updateCursor(dt) {
-  const el = $("cursor"), btns = visibleButtons();
-  document.querySelectorAll(".btn").forEach((b) => { if (!btns.includes(b)) { b.querySelector(".fill").style.width = "0"; b.classList.remove("hot"); } });
-  if (!(settings.useHead && head.ready && btns.length)) { el.style.display = "none"; cursor.target = null; return; }
-  el.style.display = "block";
-  const tx = innerWidth / 2 + headSteer(false) * innerWidth * 0.46, ty = innerHeight / 2 + headPitch() * innerHeight * 0.46;
-  cursor.x += (tx - cursor.x) * Math.min(1, dt * 10); cursor.y += (ty - cursor.y) * Math.min(1, dt * 10);
-  let best = null, bd = 1e9;
-  for (const b of btns) { const r = b.getBoundingClientRect(); const d = Math.hypot(cursor.x - (r.left + r.width / 2), cursor.y - (r.top + r.height / 2)); if (d < bd) { bd = d; best = b; } }
-  const r = best.getBoundingClientRect();
-  const snap = head.face && bd < Math.max(r.width, r.height) * 0.75;   // magnetic snap to the nearest button
-  el.style.left = (snap ? r.left + r.width / 2 : cursor.x) + "px";
-  el.style.top = (snap ? r.top + r.height / 2 : cursor.y) + "px";
-  btns.forEach((b) => { if (b !== best || !snap) { b.classList.remove("hot"); b.querySelector(".fill").style.width = "0"; } });
-  if (!snap) { cursor.target = null; cursor.t = 0; return; }
-  if (cursor.target !== best) { cursor.target = best; cursor.t = 0; }
-  cursor.t += dt; best.classList.add("hot");
-  const dwell = settings.dwell * (mode === "cinematic" ? 2 : 1);
-  const prog = Math.max(0, cursor.t / dwell);
-  best.querySelector(".fill").style.width = Math.min(100, prog * 100) + "%";
-  const q = Math.floor(prog * 4); if (q !== cursor.q) { cursor.q = q; if (q > 0 && q < 4) sfx.tick(prog); }
-  if (cursor.t >= dwell) { cursor.t = -0.8; activate(best); }
+  const el = $("cursor"), btns = visibleButtons(), hint = $("navHint");
+  const active = settings.useHead && head.ready && btns.length && mode !== "calib";
+  document.querySelectorAll(".btn").forEach((b) => { if (!active || b !== cursor.focus) clearBtn(b); });
+  if (!active) { el.style.display = "none"; hint.style.display = "none"; cursor.focus = null; cursor.mouthLock = true; return; }
+  // a new screen: start on its first button, and wait for the mouth to close before anything can be selected
+  const key = btns.map((b) => b.dataset.act).join("|");
+  if (key !== cursor.key || !btns.includes(cursor.focus)) { cursor.key = key; cursor.focus = btns.includes(cursor.focus) ? cursor.focus : (btns.find((b) => !BACKS.includes(b.dataset.act)) || btns[0]); cursor.mouthLock = true; cursor.sel = 0; cursor.t = 0; cursor.armed = false; }
+  const s = head.face ? headSteer(false) : 0, p = head.face ? headPitch() : 0;   // -1 left .. +1 right, -1 up .. +1 down
+  const big = Math.max(Math.abs(s), Math.abs(p));
+  if (big < NAV_OFF) { cursor.armed = true; cursor.repeatT = 0; }
+  else if (big > NAV_ON) {
+    cursor.repeatT -= dt;
+    if (cursor.armed || cursor.repeatT <= 0) {               // one step per tilt; keep holding to keep moving
+      if (Math.abs(s) >= Math.abs(p)) navMove(btns, Math.sign(s), 0); else navMove(btns, 0, Math.sign(p));
+      cursor.armed = false; cursor.repeatT = 0.75;
+    }
+  }
+  const b = cursor.focus, r = b.getBoundingClientRect();
+  b.classList.add("hot");
+  // the ring sits on the button and leans a little the way your head points, so you can see the input
+  const tx = r.left + r.width / 2 + s * Math.min(40, r.width * 0.25), ty = r.top + r.height / 2 + p * Math.min(24, r.height * 0.25);
+  cursor.x += (tx - cursor.x) * Math.min(1, dt * 14); cursor.y += (ty - cursor.y) * Math.min(1, dt * 14);
+  el.style.display = "block"; el.style.left = cursor.x + "px"; el.style.top = cursor.y + "px";
+  el.classList.toggle("lost", !head.face);
+  // select
+  let prog = 0;
+  if (settings.selectBy === "hold") {
+    cursor.t = big < NAV_OFF && head.face ? cursor.t + dt : 0;
+    prog = cursor.t / (settings.dwell * (mode === "cinematic" ? 2 : 1));
+    hint.textContent = "Turn / tilt to move · hold still on a button to select";
+  } else {
+    const open = head.face && head.mouth - calib.mouth0 > calib.mouthOpen * 0.8;
+    if (!open && head.face) cursor.mouthLock = false;
+    cursor.sel = open && !cursor.mouthLock ? cursor.sel + dt : Math.max(0, cursor.sel - dt * 3);
+    prog = cursor.sel / MOUTH_HOLD;
+    hint.textContent = head.face ? "Turn / tilt to move · open your mouth to select" : "Face not found: look at the screen";
+  }
+  hint.style.display = "block";
+  b.querySelector(".fill").style.width = Math.min(100, prog * 100) + "%";
+  if (prog >= 1) { cursor.sel = 0; cursor.t = 0; cursor.mouthLock = true; activate(b); }
 }
 
 function activate(btn) {
@@ -168,6 +206,7 @@ function activate(btn) {
   else if (act === "toIntel") beginIntel(backToSettings, backToSettings);
   else if (act === "deadDown") { settings.dead = Math.max(0.04, +(settings.dead - 0.02).toFixed(2)); refreshSettings(); }
   else if (act === "deadUp") { settings.dead = Math.min(0.36, +(settings.dead + 0.02).toFixed(2)); refreshSettings(); }
+  else if (act === "selectBy") { settings.selectBy = settings.selectBy === "hold" ? "mouth" : "hold"; refreshSettings(); }
   else if (act === "dwellDown") { settings.dwell = Math.max(0.6, +(settings.dwell - 0.2).toFixed(1)); refreshSettings(); }
   else if (act === "dwellUp") { settings.dwell = Math.min(3.0, +(settings.dwell + 0.2).toFixed(1)); refreshSettings(); }
   else if (act === "shake") { settings.shake = !settings.shake; refreshSettings(); }
@@ -210,6 +249,7 @@ function refreshSettings() {
   $("sensLbl").textContent = `${Math.round(settings.sens * 100)}%`;
   $("deadLbl").textContent = `${Math.round(settings.dead * 100)}%`;
   $("dwellLbl").textContent = `${settings.dwell.toFixed(1)} s`;
+  $("selLbl").textContent = `Select by: ${settings.selectBy === "hold" ? "holding still" : "opening mouth"}`;
   $("invLbl").textContent = `Invert steering: ${onOff(settings.invert)}`;
   $("calmLbl").textContent = `Calm mode: ${onOff(settings.calm)}`;
   $("shakeLbl").textContent = `Camera shake: ${onOff(settings.shake)}`;
@@ -323,8 +363,8 @@ function updateCalib(dt) {
   let ok = false;
   if (cal.step === 0) { ok = true; add("yaw", head.yaw); add("pitch", head.pitch); add("roll", head.roll); add("mouth", head.mouth); add("size", head.size); add("gx", head.gazeX); }
   else if (cal.step === 1) {
-    if (head.source === "intel") { calib.flip = 1; const sg = steerSignal(); ok = Math.abs(sg) > 0.3; if (ok) { add("s", sg); add("gx", head.gazeX); } }
-    else { const sg = steerSignal(); ok = sg < -0.22; if (ok) add("s", sg); }
+    // the direction is LEARNED here (works with mirrored and normal webcams): whatever you do now is "left"
+    calib.flip = 1; const sg = steerSignal(); ok = Math.abs(sg) > 0.25; if (ok) { add("s", sg); add("gx", head.gazeX); }
   }
   else if (cal.step === 2) { const sg = steerSignal(); ok = sg > 0.22; if (ok) add("s", sg); }
   else if (cal.step === 3) { const d = head.mouth - calib.mouth0; ok = d > 0.04; if (ok) add("d", d); }
@@ -336,11 +376,8 @@ function updateCalib(dt) {
     const n = Math.max(1, cal.n);
     if (cal.step === 0) Object.assign(calib, { yaw0: a.yaw / n, pitch0: a.pitch / n, roll0: a.roll / n, mouth0: a.mouth / n, size0: a.size / n, gaze0: a.gx / n });
     else if (cal.step === 1) {
-      if (head.source === "intel") {
-        calib.flip = a.s < 0 ? 1 : -1; calib.rangeL = Math.max(0.3, Math.abs(a.s / n) * 0.85);
-        const dg = a.gx / n - calib.gaze0; if (head.hasGaze && Math.abs(dg) > 0.02) calib.gazeFlip = dg > 0 ? -1 : 1;   // looking left = negative
-      }
-      else calib.rangeL = Math.max(0.3, -a.s / n * 0.85);
+      calib.flip = a.s < 0 ? 1 : -1; calib.rangeL = Math.max(0.3, Math.abs(a.s / n) * 0.85);
+      const dg = a.gx / n - calib.gaze0; if (head.hasGaze && Math.abs(dg) > 0.02) calib.gazeFlip = dg > 0 ? -1 : 1;   // looking left = negative
     }
     else if (cal.step === 2) calib.rangeR = Math.max(0.3, a.s / n * 0.85);
     else if (cal.step === 3 && !skip) calib.mouthOpen = Math.max(0.03, (a.d / n) * 0.5);
@@ -397,7 +434,7 @@ const fwd = new THREE.Vector3();
 function updatePlay(dt, t) {
   game.time += dt;
   if (settings.useHead && head.ready && !head.face && performance.now() - head.lastSeen > 1000) {
-    pause("Face not found. Rest your neck, then look back at the screen and hold your gaze on Resume."); return;
+    pause("Face not found. Rest your neck, then look back at the screen. Open your mouth on Resume to continue."); return;
   }
   const steer = settings.useHead ? (head.face ? headSteer() : 0) : keySteer();
 
@@ -622,7 +659,7 @@ function frame(now) {
   }
   if (mode === "play" || mode === "paused" || mode === "count") drawMinimap();
   if (head.source === "intel") {
-    const showBadge = !["cinematic", "boot", "title", "loading", "settings"].includes(mode) && settings.intelHud !== "off";
+    const showBadge = (mode === "play" || mode === "count") && settings.intelHud !== "off";   // never over menu buttons
     $("intelBadge").classList.toggle("compact", settings.intelHud === "compact");
     $("intelBadge").style.display = showBadge ? "block" : "none";
     if (showBadge) updateIntelHUD(dt, gameFps, mode === "play");
