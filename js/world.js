@@ -7,8 +7,9 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { sfx } from "./audio.js";
-import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise } from "./terrain.js";
+import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js";
 export { groundH, isWater, MAP };
 export { THREE };
 
@@ -264,7 +265,7 @@ for (let i = 0; i < RAIN_N; i++) rainDrop.set([(Math.random() - 0.5) * 90, Math.
 const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
 const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xb8c8d8, transparent: true, opacity: 0.32, fog: true }));
 rain.frustumCulled = false; scene.add(rain);
-let rainAmount = 0, storm = false, nextFlash = 6, flashT = 0;
+let rainAmount = 0, thunder = null, nextFlash = 20, flashT = 0, bolt = null, boltT = 0;
 const flashLight = new THREE.DirectionalLight(0xdfe8ff, 0); flashLight.position.set(-50, 120, -80); scene.add(flashLight);
 
 // ---------------------------------------------------------------- shore, pier, relief camp
@@ -383,6 +384,76 @@ for (const sp of bankSpots(80)) {
 const villageLights = [];
 for (const sp of bankSpots(5, 150)) { const l = new THREE.PointLight(0xffb36b, 40, 45, 1.5); l.position.set(sp.x, sp.h + 4, sp.z); scene.add(l); villageLights.push(l); }
 
+// ---------------------------------------------------------------- storm damage along the banks
+// Broken trees and wrecked houses, merged into a single mesh so they cost one draw call.
+{
+  const parts = [], m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+  const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 7), CONE = new THREE.ConeGeometry(0.5, 1, 4), ROCKG = new THREE.DodecahedronGeometry(0.5, 0);
+  // add a part in the local frame of `base` (position + yaw + lean)
+  function part(geo, color, base, lx, ly, lz, rx, ry, rz, sx, sy, sz) {
+    const g = geo.clone();
+    m4.compose(v.set(lx, ly, lz), q.setFromEuler(e.set(rx, ry, rz)), sc.set(sx, sy, sz)); g.applyMatrix4(m4);
+    g.applyMatrix4(base);
+    const n = g.attributes.position.count, c = new Float32Array(n * 3); col.setHex(color);
+    const k = 0.85 + Math.random() * 0.25; for (let i = 0; i < n; i++) { c[i * 3] = col.r * k; c[i * 3 + 1] = col.g * k; c[i * 3 + 2] = col.b * k; }
+    g.setAttribute("color", new THREE.BufferAttribute(c, 3)); parts.push(g);
+  }
+  const baseAt = (x, y, z, yaw, leanX = 0, leanZ = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(leanX, yaw, leanZ)), new THREE.Vector3(1, 1, 1));
+  const R = (a, b) => a + Math.random() * (b - a);
+  const BARK = 0x5b4128, WOOD = 0x8a6a45, DEADLEAF = 0x4f5a2a, ROOT = 0x4a3524;
+
+  function brokenTree(sp) {
+    const b = baseAt(sp.x, sp.h - 0.2, sp.z, sp.face + R(-0.6, 0.6));
+    const kind = Math.random();
+    if (kind < 0.45) {                 // snapped trunk with the top fallen towards the water
+      const hgt = R(1.8, 3.6);
+      part(CYL, BARK, b, 0, hgt / 2, 0, 0, 0, 0, 0.9, hgt, 0.9);
+      part(CONE, WOOD, b, 0.15, hgt + 0.3, 0, 0.3, 0, 0.4, 0.7, 0.8, 0.7);                 // splintered top
+      const len = R(6, 10);
+      part(CYL, BARK, b, 0.4, 0.5, len / 2 + 0.6, Math.PI / 2 - 0.12, 0, 0, 0.75, len, 0.75);
+      for (let i = 0; i < 3; i++) part(CYL, BARK, b, R(-1, 1), 0.9, len * R(0.5, 0.95), R(-1, 1), R(0, 3), R(0.4, 1.2), 0.18, R(1.5, 2.8), 0.18);
+      part(ROCKG, DEADLEAF, b, 0.2, 1.0, len + 0.6, 0, 0, 0, R(2.2, 3.4), R(1.4, 2.2), R(2.2, 3.4));
+    } else if (kind < 0.8) {           // uprooted: whole tree on its side with the root ball up
+      const len = R(7, 11);
+      part(ROCKG, ROOT, b, 0, 1.1, -0.3, R(0, 3), R(0, 3), 0, 2.6, 2.4, 1.4);
+      for (let i = 0; i < 5; i++) part(CYL, ROOT, b, R(-1.2, 1.2), R(0.4, 2), -0.6, R(-1.2, 1.2), 0, R(-1.2, 1.2), 0.12, R(1, 2), 0.12);
+      part(CYL, BARK, b, 0, 0.7, len / 2 + 0.4, Math.PI / 2, 0, 0, 0.8, len, 0.8);
+      part(CONE, 0x34502a, b, 0, 1.4, len + 1.8, -Math.PI / 2, 0, 0, 3.6, 5, 3.6);           // pine crown lying down
+    } else {                            // stump field: a few short broken stumps
+      for (let i = 0; i < 3; i++) { const hh = R(0.6, 1.6), ox = R(-3, 3), oz = R(-3, 3);
+        part(CYL, BARK, b, ox, hh / 2, oz, 0, 0, 0, R(0.6, 1), hh, R(0.6, 1));
+        part(CONE, WOOD, b, ox, hh + 0.15, oz, R(-0.3, 0.3), 0, R(-0.3, 0.3), 0.5, 0.5, 0.5); }
+      part(CYL, BARK, b, 0, 0.35, 2, Math.PI / 2, 0, 0.3, 0.5, R(4, 6), 0.5);
+    }
+  }
+  const WALLS = [0xd9c6a5, 0x9ab8d6, 0xe2a9b4, 0xb5cf98, 0xe9cf92], ROOFS = [0x8b3a2b, 0x8e8e8a, 0x6d4c3d];
+  function brokenHouse(sp) {
+    const lean = R(-0.12, 0.12), sink = R(0.3, 1.4);
+    const b = baseAt(sp.x, sp.h - sink, sp.z, sp.face + R(-0.5, 0.5), lean, R(-0.1, 0.1));
+    const wc = WALLS[Math.floor(Math.random() * WALLS.length)], rc = ROOFS[Math.floor(Math.random() * ROOFS.length)];
+    const W = 4.6, H = R(2.6, 3.2), T = 0.28;
+    part(BOX, 0x6f6a62, b, 0, 0.15, 0, 0, 0, 0, W + 0.4, 0.3, W + 0.4);                 // floor slab
+    part(BOX, wc, b, 0, H / 2, -W / 2, 0, 0, 0, W, H, T);                                 // back wall
+    part(BOX, wc, b, -W / 2, H / 2, 0, 0, 0, 0, T, H, W);                                 // left wall
+    const broken = R(0.8, 1.6);                                                           // right wall: smashed, jagged
+    part(BOX, wc, b, W / 2, broken / 2, -W / 4, 0, 0, 0, T, broken, W / 2);
+    part(BOX, wc, b, W / 2, broken * 0.4, W / 4, 0, 0, R(-0.2, 0.2), T, broken * 0.8, W / 2 - 0.4);
+    part(BOX, wc, b, -W / 4, H * 0.35, W / 2, 0, 0, 0, W / 2, H * 0.7, T);                 // half of the front wall
+    part(BOX, 0x22262b, b, -W / 4, H * 0.45, W / 2 + 0.05, 0, 0, 0, 0.9, 0.8, 0.06);      // dark window
+    if (Math.random() < 0.5) part(BOX, rc, b, 0.6, H * 0.6, 0.4, R(0.35, 0.6), R(-0.3, 0.3), R(-0.4, 0.4), W + 0.6, 0.28, W * 0.8);   // collapsed roof slab
+    else { part(CONE, rc, b, W / 2 + 2.2, 1.0, 1.2, R(-0.9, -0.6), Math.PI / 4, R(0.3, 0.8), W * 0.75, 2.4, W * 0.75); }              // roof slid off
+    for (let i = 0; i < 9; i++) {                                                          // rubble and planks
+      const isPlank = Math.random() < 0.5;
+      part(BOX, isPlank ? WOOD : (Math.random() < 0.5 ? wc : 0x7d776e), b, R(-3.5, 4.5), R(0.1, 0.5), R(-3, 4.5), R(-0.5, 0.5), R(0, 3), R(-0.5, 0.5),
+        isPlank ? R(1.2, 2.6) : R(0.4, 0.9), isPlank ? 0.1 : R(0.3, 0.6), isPlank ? 0.25 : R(0.4, 0.8));
+    }
+  }
+  for (const sp of shoreSpots(150, 16)) (Math.random() < 0.62 ? brokenTree : brokenHouse)(sp);
+  const geo = mergeGeometries(parts.map((g) => { if (g.index) g = g.toNonIndexed(); g.deleteAttribute("uv"); return g; }));
+  const wreck = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }));
+  wreck.castShadow = true; wreck.receiveShadow = true; scene.add(wreck);
+}
+
 // ---------------------------------------------------------------- Mira's boat
 export const boat = new THREE.Group();
 export const boatVis = new THREE.Group(); boat.add(boatVis); scene.add(boat);
@@ -450,7 +521,7 @@ export function setAtmosphere(level) {
   const a = level.atmo;
   scene.fog.color.setHex(a.fogColor); scene.fog.density = a.fogDensity;
   renderer.toneMappingExposure = a.exposure;
-  rainAmount = a.rain; storm = a.storm; nextFlash = 5 + Math.random() * 6;
+  rainAmount = a.rain; thunder = a.thunder || null; nextFlash = thunder ? thunder[0] * 0.4 + Math.random() * thunder[0] * 0.5 : 0;
   const u = sky.material.uniforms;
   u.turbidity.value = a.turbidity; u.rayleigh.value = a.rayleigh; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.85;
   sun.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - a.sunElevation), THREE.MathUtils.degToRad(a.sunAzimuth));
@@ -605,12 +676,28 @@ export function updateWorld(dt, t, focus) {
     rainGeo.attributes.position.needsUpdate = true;
   }
   // lightning
-  if (storm) {
+  if (thunder) {
     nextFlash -= dt;
-    if (nextFlash <= 0) { flashT = 0.5; nextFlash = 7 + Math.random() * 9; setTimeout(() => sfx.thunder && sfx.thunder(), 400 + Math.random() * 900); }
+    if (nextFlash <= 0) {
+      flashT = 0.55; nextFlash = thunder[0] + Math.random() * (thunder[1] - thunder[0]);
+      // a jagged bolt over the mountains, somewhere ahead of the camera
+      const ang = Math.random() * Math.PI * 2, dist = 160 + Math.random() * 160;
+      const gx = camera.position.x + Math.cos(ang) * dist, gz = camera.position.z + Math.sin(ang) * dist, gy = Math.max(0, groundH(gx, gz));
+      const pts = []; let x = gx + (Math.random() - 0.5) * 40, z = gz + (Math.random() - 0.5) * 40;
+      for (let i = 0; i <= 12; i++) { const y = 260 - (i / 12) * (260 - gy); pts.push(new THREE.Vector3(x, y, z)); x += (Math.random() - 0.5) * 24; z += (Math.random() - 0.5) * 24; }
+      pts[pts.length - 1].set(gx, gy, gz);
+      if (bolt) { scene.remove(bolt); bolt.geometry.dispose(); }
+      bolt = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.1), 60, 0.9, 5),
+        new THREE.MeshBasicMaterial({ color: 0xe8f0ff, fog: false, toneMapped: false, transparent: true }));
+      bolt.material.color.multiplyScalar(4); scene.add(bolt); boltT = 0.35;
+      const delay = 600 + dist * 6;                       // sound travels slower than light
+      setTimeout(() => sfx.thunder && sfx.thunder(), delay);
+    }
   }
-  if (flashT > 0) { flashT -= dt; flashLight.intensity = (flashT > 0.38 || (flashT < 0.25 && flashT > 0.15)) ? 6 : 0; } else flashLight.intensity = 0;
+  if (boltT > 0) { boltT -= dt; bolt.visible = boltT > 0.22 || (boltT < 0.15 && boltT > 0.08); if (boltT <= 0) bolt.visible = false; }
+  if (flashT > 0) { flashT -= dt; flashLight.intensity = (flashT > 0.42 || (flashT < 0.3 && flashT > 0.2)) ? 5 : 0; } else flashLight.intensity = 0;
 }
+window.__lastlightStrike = () => { nextFlash = 0; };   // debug helper for testing
 export function hitFlash(v) { vignette.uniforms.flash.value = Math.max(vignette.uniforms.flash.value, v); }
 
 // Automatic quality fallback: if the game runs below ~28 fps for a while, switch to the light renderer.

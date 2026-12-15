@@ -58,7 +58,8 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
   - **GPU-displaced water waves** (custom shader on a physically based material): depth-based colour (turquoise shallows, deep blue channels) read from a terrain depth texture, animated foam lines along every shore, foamy wave crests, and two scrolling ripple layers
   - a **physically based sky** with a sun position per chapter, used as an environment map for reflections
   - **post-processing**: bloom for beacons, lanterns and fires, ACES filmic tone mapping, a vignette and a red damage flash
-  - **weather**: rain, lightning with thunder in the storm chapter, and dense fog with a boat searchlight in Fog Bank
+  - **weather**: rain in every chapter, rare lightning strikes with a visible bolt and thunder that arrives after a delay based on distance, and dense fog with a boat searchlight in Fog Bank
+  - **storm damage** along the riverbanks: snapped and uprooted trees, wrecked and leaning houses, collapsed roofs and rubble (about 150 wrecks merged into a single mesh for speed)
   - **particles**: foam wake, bow spray and rescue splashes
   - a detailed boat (curved hull, glass windshield, railings, outboard motor), a flooded village, a lighthouse with a sweeping beam, and a relief camp with campfires
   - **soft shadows** and an **automatic quality fallback** to a lighter renderer on slow laptops (or add `?quality=low` to the URL)

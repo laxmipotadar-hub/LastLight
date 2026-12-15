@@ -165,3 +165,17 @@ export function makeDepthTexture() {
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
   return tex;
 }
+
+// Points right at the water's edge (for storm damage along the banks).
+export function shoreSpots(count, minGap = 14) {
+  const out = [];
+  for (let tries = 0; out.length < count && tries < 40000; tries++) {
+    const rp = RIVER_POINTS[Math.floor(rand() * RIVER_POINTS.length)];
+    const a = rand() * Math.PI * 2, d = rp.w / 2 + rand() * 12;
+    const x = rp.x + Math.cos(a) * d, z = rp.z + Math.sin(a) * d, h = groundH(x, z);
+    if (h < 0.15 || h > 6 || z > 35) continue;
+    if (out.some((o) => Math.hypot(o.x - x, o.z - z) < minGap)) continue;
+    out.push({ x, z, h, face: Math.atan2(rp.x - x, rp.z - z) });
+  }
+  return out;
+}

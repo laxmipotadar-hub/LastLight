@@ -17,8 +17,8 @@ export const LEVELS = [
     name: "First Waters",
     people: 3, hazards: 12, rockEvery: 4, crates: 4, zMin: -230, zMax: 20, gap: 70,
     distress: null,
-    atmo: { sunElevation: 1.2, sunAzimuth: 250, turbidity: 8, rayleigh: 3, exposure: 0.55, sunIntensity: 2.4, sunColor: 0xffa66b, hemi: 1.1,
-      fogColor: 0x7a7690, fogDensity: 0.0022, waterColor: 0x12324a, shallowColor: 0x2f8c8a, rain: 0, storm: false, showSky: true, searchlight: 1, bloom: 0.45, waves: 0.8, stars: 0.55 },
+    atmo: { sunElevation: 1.2, sunAzimuth: 250, turbidity: 8, rayleigh: 3, exposure: 0.44, sunIntensity: 1.9, sunColor: 0xffa66b, hemi: 0.9,
+      fogColor: 0x5f5d72, fogDensity: 0.0026, waterColor: 0x12324a, shallowColor: 0x2f8c8a, rain: 0.65, storm: false, thunder: [28, 55], showSky: true, searchlight: 1, bloom: 0.45, waves: 0.8, stars: 0.55 },
     whistles: false,
     story: [
       "The cyclone hit Sagarpur at night.",
@@ -33,8 +33,8 @@ export const LEVELS = [
     name: "The Debris Field",
     people: 8, hazards: 70, rockEvery: 4, crates: 10, zMin: -620, zMax: 20, gap: 115,
     distress: [210, 330],
-    atmo: { sunElevation: -1.5, sunAzimuth: 240, turbidity: 14, rayleigh: 2.5, exposure: 0.62, sunIntensity: 0.9, sunColor: 0x9fb4dc, hemi: 0.95,
-      fogColor: 0x46505f, fogDensity: 0.0032, waterColor: 0x0d2838, shallowColor: 0x22636a, rain: 1, storm: true, showSky: true, searchlight: 1, bloom: 0.5, waves: 1.5, stars: 0 },
+    atmo: { sunElevation: -1.5, sunAzimuth: 240, turbidity: 14, rayleigh: 2.5, exposure: 0.5, sunIntensity: 0.75, sunColor: 0x9fb4dc, hemi: 0.8,
+      fogColor: 0x46505f, fogDensity: 0.0032, waterColor: 0x0d2838, shallowColor: 0x22636a, rain: 1, storm: true, thunder: [14, 30], showSky: true, searchlight: 1, bloom: 0.5, waves: 1.5, stars: 0 },
     whistles: false,
     story: [
       "Appa's last radio call came from the flooded village.",
@@ -47,8 +47,8 @@ export const LEVELS = [
     name: "Fog Bank",
     people: 8, hazards: 50, rockEvery: 2, crates: 8, zMin: -620, zMax: 0, gap: 115,
     distress: [230, 360],
-    atmo: { sunElevation: 65, sunAzimuth: 150, turbidity: 10, rayleigh: 1, exposure: 0.62, sunIntensity: 0.5, sunColor: 0xb4c2d6, hemi: 1.15,
-      fogColor: 0x6a7682, fogDensity: 0.017, waterColor: 0x1a3442, shallowColor: 0x3b7276, rain: 0.2, storm: false, showSky: false, searchlight: 2, bloom: 0.55, waves: 0.6, stars: 0 },
+    atmo: { sunElevation: 65, sunAzimuth: 150, turbidity: 10, rayleigh: 1, exposure: 0.52, sunIntensity: 0.4, sunColor: 0xb4c2d6, hemi: 0.95,
+      fogColor: 0x6a7682, fogDensity: 0.017, waterColor: 0x1a3442, shallowColor: 0x3b7276, rain: 0.45, storm: false, thunder: [35, 65], showSky: false, searchlight: 2, bloom: 0.55, waves: 0.6, stars: 0 },
     whistles: true,
     story: [
       "Near the reef, a thick fog rolls in.",
