@@ -55,7 +55,7 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 
 - **Three.js** for the 3D world, with high-end real-time graphics:
   - **procedural terrain**: a heightmap built from layered noise, carved by a river network, terraced like voxel mountains and coloured by height and slope
-  - **GPU-displaced water waves** (custom shader on a physically based material) with crest foam and a procedurally generated ripple normal map
+  - **GPU-displaced water waves** (custom shader on a physically based material): depth-based colour (turquoise shallows, deep blue channels) read from a terrain depth texture, animated foam lines along every shore, foamy wave crests, and two scrolling ripple layers
   - a **physically based sky** with a sun position per chapter, used as an environment map for reflections
   - **post-processing**: bloom for beacons, lanterns and fires, ACES filmic tone mapping, a vignette and a red damage flash
   - **weather**: rain, lightning with thunder in the storm chapter, and dense fog with a boat searchlight in Fog Bank
@@ -63,7 +63,7 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
   - a detailed boat (curved hull, glass windshield, railings, outboard motor), a flooded village, a lighthouse with a sweeping beam, and a relief camp with campfires
   - **soft shadows** and an **automatic quality fallback** to a lighter renderer on slow laptops (or add `?quality=low` to the URL)
 - **MediaPipe Face Landmarker** (in the browser, via WebAssembly) for real-time head tracking from face landmarks
-- **Web Audio API** for synthesised sound effects, so no audio files are needed
+- **Web Audio API** for all sound, synthesised in code with no audio files: engine that revs with speed, river ambience and swell, rain and wind, thunder, waves slapping the hull, splashes, crashes, bank scrapes, spatial calls for help from survivors (panned left/right so players can find them by ear), boost and brake cues, menu dwell ticks, and soft generative background music (toggle in the pause menu)
 - Plain ES modules with no build step and no install, hosted free on **GitHub Pages**
 
 ## Project structure

@@ -8,7 +8,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { sfx } from "./audio.js";
-import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas } from "./terrain.js";
+import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise } from "./terrain.js";
 export { groundH, isWater, MAP };
 export { THREE };
 
@@ -76,25 +76,66 @@ export function waveH(x, z, t = simT) {
   for (const [dx, dz, a, k, w] of WAVES) h += a * Math.sin((dx * x + dz * z) * k + t * w);
   return h * waveScale;
 }
-const waterNormals = makeWaterNormals(); waterNormals.repeat.set(70, 70);
-const waterMat = new THREE.MeshStandardMaterial({ color: 0x0b2c3c, roughness: 0.2, metalness: 0.0, envMapIntensity: 1.0, normalMap: waterNormals, normalScale: new THREE.Vector2(0.28, 0.28) });
-const waterUniforms = { uTime: { value: 0 }, uScale: { value: 1 }, uWaves: { value: WAVES.map(([dx, dz, a, k]) => new THREE.Vector4(dx, dz, a, k)) }, uSpeed: { value: WAVES.map((w) => w[4]) } };
+const waterNormals = makeWaterNormals(); waterNormals.repeat.set(1, 1);
+// soft foam noise (procedural)
+function makeFoamTex(N = 256) {
+  const c = document.createElement("canvas"); c.width = c.height = N; const ctx = c.getContext("2d"), img = ctx.createImageData(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let v = 0, a = 0.5, fr = 4;
+    for (let o = 0; o < 4; o++) { const u = (x / N) * fr, w = (y / N) * fr;   // tileable: blend four corners
+      const n = (noise(u, w) * (fr - u) * (fr - w) + noise(u - fr, w) * u * (fr - w) + noise(u, w - fr) * (fr - u) * w + noise(u - fr, w - fr) * u * w) / (fr * fr);
+      v += n * a; a *= 0.5; fr *= 2; }
+    const k = (y * N + x) * 4, g = Math.max(0, Math.min(255, (v * 0.9 + 0.5) * 255)); img.data[k] = img.data[k + 1] = img.data[k + 2] = g; img.data[k + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0); const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; return tex;
+}
+const foamTex = makeFoamTex(), depthTex = makeDepthTexture();
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x0b2c3c, roughness: 0.16, metalness: 0.0, envMapIntensity: 1.1, normalMap: waterNormals, normalScale: new THREE.Vector2(0.32, 0.32) });
+const waterUniforms = {
+  uTime: { value: 0 }, uScale: { value: 1 },
+  uWaves: { value: WAVES.map(([dx, dz, a, k]) => new THREE.Vector4(dx, dz, a, k)) }, uSpeed: { value: WAVES.map((w) => w[4]) },
+  uDepth: { value: depthTex }, uFoam: { value: foamTex },
+  uMap: { value: new THREE.Vector4(MAP.x0, MAP.z0, MAP.x1 - MAP.x0, MAP.z1 - MAP.z0) },
+  uShallow: { value: new THREE.Color(0x2a8f8f) }, uDeep: { value: new THREE.Color(0x06202e) },
+};
 waterMat.onBeforeCompile = (sh) => {
   Object.assign(sh.uniforms, waterUniforms);
-  sh.vertexShader = "uniform float uTime; uniform float uScale; uniform vec4 uWaves[4]; uniform float uSpeed[4]; varying float vWaveH;\n" + sh.vertexShader
+  sh.vertexShader = "uniform float uTime; uniform float uScale; uniform vec4 uWaves[4]; uniform float uSpeed[4]; varying float vWaveH; varying vec3 vWorldW;\n" + sh.vertexShader
     .replace("#include <beginnormal_vertex>", `
       vec4 wp0 = modelMatrix * vec4(position, 1.0);
       float wh = 0.0, wdx = 0.0, wdz = 0.0;
       for (int i = 0; i < 4; i++) { vec4 w = uWaves[i]; float ph = dot(w.xy, wp0.xz) * w.w + uTime * uSpeed[i];
         wh += w.z * sin(ph); float c = w.z * w.w * cos(ph); wdx += c * w.x; wdz += c * w.y; }
-      wh *= uScale; wdx *= uScale; wdz *= uScale; vWaveH = wh;
+      wh *= uScale; wdx *= uScale; wdz *= uScale; vWaveH = wh; vWorldW = vec3(wp0.x, wh, wp0.z);
       vec3 objectNormal = normalize(vec3(-wdx, 1.0, -wdz));
       #ifdef USE_TANGENT
         vec3 objectTangent = vec3(tangent.xyz);
       #endif`)
     .replace("#include <begin_vertex>", "vec3 transformed = vec3(position); transformed.y += wh;");
-  sh.fragmentShader = "uniform float uScale; varying float vWaveH;\n" + sh.fragmentShader
-    .replace("#include <color_fragment>", "#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.68, 0.72), smoothstep(uScale * 0.75, uScale * 1.35, vWaveH) * 0.55);");
+  sh.fragmentShader = `uniform float uTime; uniform float uScale; uniform sampler2D uDepth; uniform sampler2D uFoam; uniform vec4 uMap;
+    uniform vec3 uShallow; uniform vec3 uDeep; varying float vWaveH; varying vec3 vWorldW; float wFoam = 0.0;\n` + sh.fragmentShader
+    .replace("#include <color_fragment>", `#include <color_fragment>
+      vec2 duv = (vWorldW.xz - uMap.xy) / uMap.zw;
+      float ground = texture2D(uDepth, duv).r * 12.0 - 8.0;           // terrain height under this pixel
+      float depth = max(0.0, vWorldW.y - ground);                       // water depth in metres
+      float shallow = 1.0 - smoothstep(0.3, 5.5, depth);
+      vec3 water = mix(uDeep, uShallow, shallow * 0.85);
+      water += vec3(0.04, 0.09, 0.08) * smoothstep(0.0, uScale * 1.2, vWaveH);   // light through wave crests
+      diffuseColor.rgb = water;
+      float fn = texture2D(uFoam, vWorldW.xz * 0.045 + vec2(uTime * 0.012, uTime * 0.008)).r;
+      float fn2 = texture2D(uFoam, vWorldW.xz * 0.11 - vec2(uTime * 0.02, 0.0)).r;
+      float shoreBand = smoothstep(2.2, 0.0, depth);
+      float lines = 0.5 + 0.5 * sin(depth * 5.0 - uTime * 2.2 + fn * 6.0);
+      float shoreFoam = shoreBand * smoothstep(0.45, 0.75, lines * 0.6 + fn2 * 0.6);
+      float crestFoam = smoothstep(uScale * 0.7, uScale * 1.35, vWaveH) * smoothstep(0.35, 0.7, fn);
+      wFoam = clamp(max(shoreFoam, crestFoam * 0.85), 0.0, 1.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.88, 0.9), wFoam);`)
+    .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.85, wFoam);")
+    .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replace(
+      "vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;",
+      `vec2 nuv = vWorldW.xz * 0.085;
+       vec3 mapN = texture2D(normalMap, nuv + vec2(uTime * 0.018, uTime * 0.011)).xyz + texture2D(normalMap, nuv * 0.41 - vec2(uTime * 0.009, -uTime * 0.014)).xyz - 1.0;
+       mapN.xy *= (1.0 - wFoam * 0.7);`));
 };
 const WATER_SIZE = 720, WATER_SEG = 180, WATER_CELL = WATER_SIZE / WATER_SEG;
 const waterGeo = new THREE.PlaneGeometry(WATER_SIZE, WATER_SIZE, WATER_SEG, WATER_SEG); waterGeo.rotateX(-Math.PI / 2);
@@ -425,6 +466,7 @@ export function setAtmosphere(level) {
   if (!a.showSky) envScene.background = new THREE.Color(a.fogColor);
   envRT = pmrem.fromScene(envScene); scene.environment = envRT.texture;
   waterMat.color.setHex(a.waterColor); farWater.material.color.setHex(a.waterColor);
+  waterUniforms.uDeep.value.setHex(a.waterColor).multiplyScalar(0.75); waterUniforms.uShallow.value.setHex(a.shallowColor || 0x2a8f8f);
   searchLight.intensity = a.searchlight === 2 ? 14 : a.searchlight ? 30 : 0; searchBeam.visible = !!a.searchlight; searchBeam.material.opacity = a.searchlight === 2 ? 0.07 : 0.04;
   bloom.strength = a.bloom; lighthouse.visible = a.showSky;
 }
@@ -537,7 +579,6 @@ let fpsAcc = 0, fpsN = 0, lowStrike = 0;
 export function updateWorld(dt, t, focus) {
   simT = t; waterUniforms.uTime.value = t;
   water.position.set(Math.round(camera.position.x / WATER_CELL) * WATER_CELL, 0, Math.round(camera.position.z / WATER_CELL) * WATER_CELL);
-  waterNormals.offset.set((t * 0.004) % 1, (t * 0.006) % 1);
   sky.position.copy(camera.position); stars.position.copy(camera.position);
   for (const d of debris) d.position.y = waveH(d.position.x, d.position.z, t) + 0.08;
   // sun shadow follows the boat

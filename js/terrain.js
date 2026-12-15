@@ -156,3 +156,12 @@ export function makeMapCanvas(px = 512) {
   }
   ctx.putImageData(img, 0, 0); return cv;
 }
+
+// Terrain height as a texture, so the water shader knows how deep the water is.
+export function makeDepthTexture() {
+  const data = new Uint8Array(NX * NZ * 4);
+  for (let k = 0; k < NX * NZ; k++) { const v = Math.max(0, Math.min(1, (H[k] + 8) / 12)) * 255; data[k * 4] = v; data[k * 4 + 3] = 255; }
+  const tex = new THREE.DataTexture(data, NX, NZ, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+  return tex;
+}

@@ -1,6 +1,6 @@
 // Game flow, gameplay, HUD and hands-free menus.
 import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js";
-import { audio, tone, sfx } from "./audio.js";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled } from "./audio.js";
 import { head, calib, startHead, pollHead, headSteer, headPitch, headSpeed, steerSignal } from "./head.js";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
@@ -118,13 +118,15 @@ function updateCursor(dt) {
   if (!snap) { cursor.target = null; cursor.t = 0; return; }
   if (cursor.target !== best) { cursor.target = best; cursor.t = 0; }
   cursor.t += dt; best.classList.add("hot");
-  best.querySelector(".fill").style.width = Math.min(100, Math.max(0, cursor.t / settings.dwell) * 100) + "%";
+  const prog = Math.max(0, cursor.t / settings.dwell);
+  best.querySelector(".fill").style.width = Math.min(100, prog * 100) + "%";
+  const q = Math.floor(prog * 4); if (q !== cursor.q) { cursor.q = q; if (q > 0 && q < 4) sfx.tick(prog); }
   if (cursor.t >= settings.dwell) { cursor.t = -0.8; activate(best); }
 }
 
 function activate(btn) {
   const act = btn.dataset.act; if (!act || btn.disabled) return;
-  audio(); sfx.select();
+  audio(); startLoops(); startMusic(); sfx.select();
   if (act === "startHead") beginHead();
   else if (act === "startKeys") { settings.useHead = false; openMenu(); }
   else if (act === "continue") openChapter(Math.min(save.unlocked, LEVELS.length) - 1);
@@ -140,6 +142,7 @@ function activate(btn) {
   else if (act === "sensUp") { settings.sens = Math.min(2.0, +(settings.sens + 0.1).toFixed(2)); refreshSettings(); }
   else if (act === "calm") { settings.calm = !settings.calm; refreshSettings(); }
   else if (act === "invert") { settings.invert = !settings.invert; refreshSettings(); }
+  else if (act === "music") { setMusic(!musicEnabled()); refreshSettings(); }
   else if (act === "quit") openMenu();
   else if (act === "again") openChapter(levelIndex, true);
   else if (act === "next") openChapter(Math.min(levelIndex + 1, LEVELS.length - 1));
@@ -148,6 +151,7 @@ function refreshSettings() {
   $("sensLbl").textContent = `Sensitivity: ${Math.round(settings.sens * 100)}%`;
   $("calmLbl").textContent = `Calm mode: ${settings.calm ? "ON" : "OFF"}`;
   $("invLbl").textContent = `Invert: ${settings.invert ? "ON" : "OFF"}`;
+  $("musicLbl").textContent = `Music: ${musicEnabled() ? "ON" : "OFF"}`;
 }
 
 // ---------------------------------------------------------------- menus
@@ -293,7 +297,12 @@ function updatePlay(dt, t) {
   let target = sp < 0 ? 0 : cruise + (game.maxSpeed - cruise) * sp;
   if ((nearPerson || nearDock) && sp >= 0) target = Math.min(target, 4.5);
   game.speed += (target - game.speed) * Math.min(1, dt * (sp < 0 ? 3 : 1.5));
+  if (sp > 0.15 && !(game.throttle > 0.15)) tone(180, 0.5, "sawtooth", 0.05, 0, 0, 420);        // boost whoosh
+  if (sp < 0 && !(game.throttle < 0)) tone(300, 0.45, "triangle", 0.06, 0, 0, 90);               // brake
   game.throttle = sp;
+  // waves slapping the hull when moving fast
+  game.slapT = (game.slapT || 0) - dt;
+  if (game.speed > 5 && game.slapT <= 0) { sfx.slap(Math.min(1.2, game.speed / game.maxSpeed) * (0.6 + level.atmo.waves * 0.4)); game.slapT = (0.3 + Math.random() * 0.7) * (game.maxSpeed / game.speed); }
   // steering assist: a gentle nudge away from the river banks (head control is never precise)
   let assist = 0;
   {
@@ -313,7 +322,7 @@ function updatePlay(dt, t) {
   if (ok(nx, nz)) { boat.position.x = nx; boat.position.z = nz; }
   else if (ok(nx, boat.position.z)) { boat.position.x = nx; game.speed *= 0.97; }
   else if (ok(boat.position.x, nz)) { boat.position.z = nz; game.speed *= 0.97; }
-  else { game.speed = Math.min(game.speed, 1.5); if (game.time - (game.lastBank || 0) > 1.2) { game.lastBank = game.time; tone(140, .15, "sine", .15); toast("Riverbank: turn away"); } }
+  else { game.speed = Math.min(game.speed, 1.5); if (game.time - (game.lastBank || 0) > 1.2) { game.lastBank = game.time; sfx.scrape(); toast("Riverbank: turn away"); } }
   boat.position.x = Math.max(MAP.x0 + 20, Math.min(MAP.x1 - 20, boat.position.x));
   boat.position.z = Math.max(MAP.z0 + 20, Math.min(74, boat.position.z));
   boat.rotation.y = game.heading;
@@ -373,13 +382,13 @@ function updatePlay(dt, t) {
       if (p.distress <= 0) { p.state = "heli"; p.g.visible = false; game.heli++; sfx.heli(); toast("A coast guard helicopter picked someone up"); updateHUD(); continue; }
     }
     // whistles in the fog: panned left/right by direction, quieter with distance
-    if (level.whistles) {
-      p.nextWhistle -= dt;
-      if (p.nextWhistle <= 0 && d < 140) {
-        p.nextWhistle = 2.5 + Math.random() * 1.5;
-        const ang = Math.atan2(p.x - boat.position.x, -(p.z - boat.position.z)) + game.heading;
-        sfx.whistle(Math.sin(ang), Math.max(0.02, 0.18 * (1 - d / 140)));
-      }
+    // calls for help: panned left/right by direction, louder when close (loudest in the fog)
+    p.nextWhistle -= dt;
+    if (p.nextWhistle <= 0 && d < 170) {
+      p.nextWhistle = (level.whistles ? 2.5 : 4.5) + Math.random() * 2;
+      const ang = Math.atan2(p.x - boat.position.x, -(p.z - boat.position.z)) + game.heading;
+      const vol = Math.max(0.015, (level.whistles ? 0.18 : 0.1) * (1 - d / 170));
+      if (Math.random() < 0.5) sfx.whistle(Math.sin(ang), vol); else sfx.help(Math.sin(ang), vol);
     }
     if (d < 6.8 && game.passengers < game.seats) {
       p.board += dt;
@@ -433,6 +442,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   pollHead(now);
   updateWorld(dt, t, boat.position);
+  updateLoops(dt, { speed: game.speed || 0, maxSpeed: game.maxSpeed || 13, playing: mode === "play", rain: level.atmo.rain, storm: level.atmo.storm, waves: level.atmo.waves });
   if (mode === "play") { updatePlay(dt, t); hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); } }
   else if (mode === "calib") updateCalib(dt);
   else if (mode === "story") updateStory(dt);
