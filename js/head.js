@@ -5,7 +5,7 @@
 //   bend your head DOWN (or lean in)     -> full speed
 //   open your MOUTH                      -> brake / stop
 // Calibration only measures how far each player can comfortably move.
-import { settings } from "./config.js?v=20261216a";
+import { settings } from "./config.js?v=20261216b";
 
 const MP_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MP_WASM = MP_URL + "/wasm";
@@ -44,7 +44,15 @@ export function onRadio(fn) { radioListeners.add(fn); return () => radioListener
 export function intelSend(obj) { try { if (intelWS && intelWS.readyState === 1) { intelWS.send(JSON.stringify(obj)); return true; } } catch (e) {} return false; }
 let landmarker = null, lastVideoTime = -1, video = null;
 
+// Switching control modes: stop one tracker before starting the other, so they never fight over the head values.
+export function stopIntel() { try { if (intelWS) { intelWS.onclose = null; intelWS.close(); } } catch (e) {} intelWS = null; if (head.source === "intel") { head.source = "mediapipe"; head.ready = !!landmarker; head.intel = null; head.hasGaze = false; head.emo = null; } }
+export function stopHead() {
+  landmarker = null;
+  try { if (video && video.srcObject) { video.srcObject.getTracks().forEach((t) => t.stop()); video.srcObject = null; } } catch (e) {}
+  if (head.source !== "intel") head.ready = false;
+}
 export async function startHead(videoEl) {
+  stopIntel(); head.source = "mediapipe";
   video = videoEl;
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: "user" }, audio: false });
   video.srcObject = stream; await video.play();
@@ -58,6 +66,7 @@ export async function startHead(videoEl) {
 
 // ---------------------------------------------------------------- Intel OpenVINO tracker (runs on the NPU, streams over WebSocket)
 export function startIntel(url = "ws://127.0.0.1:8766", timeoutMs = 4000) {
+  stopHead(); stopIntel();
   return new Promise((resolve, reject) => {
     let ws, opened = false;
     try { ws = new WebSocket(url); } catch (e) { reject(e); return; }

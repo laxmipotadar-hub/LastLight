@@ -1,13 +1,14 @@
 // All sound is synthesised with the Web Audio API: no audio files to download.
 // Mixer: master -> { sfx, ambience, engine, music }.
 
-let actx = null, bus = null, noiseBuf = null;
+let actx = null, bus = null, noiseBuf = null, volume = 0.9;
+export function setVolume(v) { volume = v; if (bus) bus.master.gain.setTargetAtTime(v, actx.currentTime, 0.05); }
 
 export function audio() {
   if (!actx) {
     try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
     const g = (v, to) => { const n = actx.createGain(); n.gain.value = v; n.connect(to); return n; };
-    const master = g(0.9, actx.destination);
+    const master = g(volume, actx.destination);
     bus = { master, sfx: g(1, master), amb: g(0.0, master), eng: g(0.0, master), music: g(0.0, master) };
     const len = actx.sampleRate * 3; noiseBuf = actx.createBuffer(1, len, actx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;

@@ -7,7 +7,7 @@
 <meta name="description" content="A 3D rescue game you play with head movement only. Built for Game for Good 2026, AccessQuest track.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261216a">
+<link rel="stylesheet" href="css/style.css?v=20261216b">
 <script>
   window.addEventListener("error", (e) => { const d = document.getElementById("loadErr"); if (d) { d.style.display = "block"; d.textContent = "Something failed to load: " + (e.message || "") + " (press Ctrl+Shift+R to reload)"; } });
 </script>
@@ -50,6 +50,7 @@
     <button class="btn" data-act="startKeys"><div class="fill"></div><span class="lbl">⌨ Keyboard / mouse mode</span></button>
     <button class="btn intelBtn" data-act="startIntel"><div class="fill"></div><span class="lbl">⚡ Intel AI PC mode<br><small>OpenVINO on the NPU</small></span></button>
   </div>
+  <div class="row"><button class="btn sm" data-act="settings"><div class="fill"></div><span class="lbl">⚙ Settings</span></button></div>
   <div id="intelHint" class="small" style="display:none;color:#7fd4ff">The Intel tracker opened this page: choose <b>⚡ Intel AI PC mode</b>.</div>
   <div class="small">Head mode needs one click to allow the camera (browsers require it). After that, everything is hands-free: hold your gaze on a button to select it.<br>Head controls: turn or tilt to steer · bend down to go fast · open your mouth to stop.<br>Keyboard: ← → steer · ↑ fast · ↓ or Space stop · P pause · Enter select.</div>
 </div>
@@ -59,6 +60,7 @@
   <div id="loadMsg">Starting camera and head tracking…</div>
   <div class="small" id="loadHint">Allow camera access when the browser asks. Nothing is recorded or uploaded: tracking runs on your device.</div>
   <div class="row" id="loadFallback" style="display:none"><button class="btn" data-act="startKeys"><div class="fill"></div><span class="lbl">Use keyboard instead</span></button></div>
+  <div class="row"><button class="btn sm" data-act="loadBack"><div class="fill"></div><span class="lbl">← Back</span></button></div>
 </div>
 
 <!-- Intel AI PC check: built from the real hardware the tracker reports -->
@@ -68,7 +70,7 @@
   <div id="bootCards"></div>
   <div id="bootLog"></div>
   <div id="bootReady">ALL SYSTEMS READY · STARTING CALIBRATION</div>
-  <div class="row"><button class="btn" data-act="bootGo"><div class="fill"></div><span class="lbl">Continue ▶</span></button></div>
+  <div class="row"><button class="btn sm" data-act="loadBack"><div class="fill"></div><span class="lbl">← Back</span></button><button class="btn" data-act="bootGo"><div class="fill"></div><span class="lbl">Continue ▶</span></button></div>
 </div>
 
 <!-- Calibration -->
@@ -78,6 +80,7 @@
   <div id="calibDot"></div>
   <div id="calibBar"><div id="calibFill"></div></div>
   <div class="small">Only turn as far as is comfortable. Small movements are enough.</div>
+  <div class="row"><button class="btn sm" data-act="calBack"><div class="fill"></div><span class="lbl">← Back</span></button><button class="btn sm" data-act="startKeys"><div class="fill"></div><span class="lbl">⌨ Use keyboard</span></button></div>
 </div>
 
 <!-- Main menu -->
@@ -90,6 +93,7 @@
     <button class="btn" data-act="garage"><div class="fill"></div><span class="lbl">🔧 Arjun's Garage</span></button>
     <button class="btn" data-act="story"><div class="fill"></div><span class="lbl">🎬 Watch the story</span></button>
   </div>
+  <div class="row"><button class="btn sm" data-act="title"><div class="fill"></div><span class="lbl">← Title screen</span></button><button class="btn sm" data-act="settings"><div class="fill"></div><span class="lbl">⚙ Settings</span></button></div>
 </div>
 
 <!-- Chapter select -->
@@ -119,7 +123,7 @@
 <!-- Story -->
 <div class="screen" id="sStory">
   <div id="storyText"></div>
-  <div class="row"><button class="btn" data-act="skipStory"><div class="fill"></div><span class="lbl">Skip ⏭</span></button></div>
+  <div class="row"><button class="btn sm" data-act="back"><div class="fill"></div><span class="lbl">← Back</span></button><button class="btn" data-act="skipStory"><div class="fill"></div><span class="lbl">Skip ⏭</span></button></div>
 </div>
 
 <!-- Pause -->
@@ -129,18 +133,30 @@
   <div class="row">
     <button class="btn" data-act="resume"><div class="fill"></div><span class="lbl">▶ Resume</span></button>
     <button class="btn" data-act="recal"><div class="fill"></div><span class="lbl">🎯 Recalibrate</span></button>
+    <button class="btn" data-act="settings"><div class="fill"></div><span class="lbl">⚙ Settings</span></button>
     <button class="btn" data-act="quit"><div class="fill"></div><span class="lbl">☰ Main menu</span></button>
   </div>
-  <div class="row">
-    <button class="btn" data-act="sensDown"><div class="fill"></div><span class="lbl">Sensitivity −</span></button>
-    <button class="btn" data-act="sensUp"><div class="fill"></div><span class="lbl">Sensitivity +</span></button>
-    <button class="btn" data-act="calm"><div class="fill"></div><span class="lbl" id="calmLbl">Calm mode: OFF</span></button>
-    <button class="btn" data-act="invert"><div class="fill"></div><span class="lbl" id="invLbl">Invert: OFF</span></button>
-    <button class="btn" data-act="music"><div class="fill"></div><span class="lbl" id="musicLbl">Music: ON</span></button>
-  </div>
-  <div class="settingRow" id="sensLbl">Sensitivity: 100%</div>
 </div>
 
+<!-- Settings -->
+<div class="screen" id="sSettings">
+  <h2>⚙ Settings</h2>
+  <div class="setGrid">
+    <div class="setSec"><h3>Controls</h3>
+      <div class="setNow" id="setMode">Now using: keyboard</div>
+      <div class="setBtns"><button class="btn sm" data-act="toKeys"><div class="fill"></div><span class="lbl">⌨ Switch to keyboard</span></button><button class="btn sm" data-act="toHead"><div class="fill"></div><span class="lbl">🙂 Switch to head tracking</span></button><button class="btn sm" data-act="toIntel"><div class="fill"></div><span class="lbl">⚡ Switch to Intel AI PC mode</span></button><button class="btn sm" data-act="recal"><div class="fill"></div><span class="lbl">🎯 Recalibrate head</span></button></div>
+      <div class="setBtns"><button class="btn sm" data-act="invert"><div class="fill"></div><span class="lbl" id="invLbl">Invert steering: OFF</span></button><button class="btn sm" data-act="sensDown"><div class="fill"></div><span class="lbl">Sensitivity −</span></button><button class="btn sm" data-act="sensUp"><div class="fill"></div><span class="lbl">Sensitivity +</span></button><div class="setVal" id="sensLbl">100%</div></div>
+      <div class="setBtns"><button class="btn sm" data-act="deadDown"><div class="fill"></div><span class="lbl">Dead zone −</span></button><button class="btn sm" data-act="deadUp"><div class="fill"></div><span class="lbl">Dead zone +</span></button><div class="setVal" id="deadLbl">14%</div><button class="btn sm" data-act="dwellDown"><div class="fill"></div><span class="lbl">Button hold −</span></button><button class="btn sm" data-act="dwellUp"><div class="fill"></div><span class="lbl">Button hold +</span></button><div class="setVal" id="dwellLbl">1.2 s</div></div>
+    </div>
+    <div class="setSec"><h3>Gameplay &amp; display</h3>
+      <div class="setBtns"><button class="btn sm" data-act="calm"><div class="fill"></div><span class="lbl" id="calmLbl">Calm mode: OFF</span></button><button class="btn sm" data-act="shake"><div class="fill"></div><span class="lbl" id="shakeLbl">Camera shake: ON</span></button><button class="btn sm" data-act="quality"><div class="fill"></div><span class="lbl" id="qualLbl">Graphics: High</span></button><button class="btn sm" data-act="intelHud"><div class="fill"></div><span class="lbl" id="hudLbl">Intel panel: Full</span></button></div>
+    </div>
+    <div class="setSec"><h3>Sound</h3>
+      <div class="setBtns"><button class="btn sm" data-act="volDown"><div class="fill"></div><span class="lbl">Volume −</span></button><button class="btn sm" data-act="volUp"><div class="fill"></div><span class="lbl">Volume +</span></button><div class="setVal" id="volLbl">90%</div><button class="btn sm" data-act="music"><div class="fill"></div><span class="lbl" id="musicLbl">Music: ON</span></button><button class="btn sm" data-act="voices"><div class="fill"></div><span class="lbl" id="voiceLbl">Voices: ON</span></button></div>
+    </div>
+  </div>
+  <div class="row"><button class="btn" data-act="setBack"><div class="fill"></div><span class="lbl" id="setBackLbl">← Back</span></button><button class="btn" data-act="setReset"><div class="fill"></div><span class="lbl">↺ Reset settings</span></button></div>
+</div>
 <!-- Opening cinematic -->
 <div class="screen" id="sCine">
   <div class="cineBar top"></div><div class="cineBar bottom"></div>
@@ -171,6 +187,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=20261216a"></script>
+<script type="module" src="js/main.js?v=20261216b"></script>
 </body>
 </html>

@@ -9,7 +9,18 @@ export const settings = {
   board: 1.5,      // seconds the boat must stay in a person's ring
   useHead: false,  // head tracking active (false = keyboard / mouse)
   shake: true,     // camera shake on hits
+  volume: 0.9,     // master volume
+  voices: true,    // spoken dialogue (browser text-to-speech)
+  intelHud: "full",// Intel panel: full / compact / off
 };
+// Settings are remembered on this device.
+const SET_KEY = "lastlight-settings-v1", SAVED = ["sens", "dead", "invert", "calm", "dwell", "shake", "volume", "voices", "intelHud"];
+export const SETTING_DEFAULTS = Object.fromEntries(SAVED.map((k) => [k, settings[k]]));
+try { const s = JSON.parse(localStorage.getItem(SET_KEY) || "{}"); for (const k of SAVED) if (k in s) settings[k] = s[k]; } catch (e) { /* first run */ }
+export function storeSettings(extra = {}) {
+  try { localStorage.setItem(SET_KEY, JSON.stringify({ ...Object.fromEntries(SAVED.map((k) => [k, settings[k]])), ...extra })); } catch (e) { /* private mode */ }
+}
+export function loadedExtra(key) { try { return JSON.parse(localStorage.getItem(SET_KEY) || "{}")[key]; } catch (e) { return undefined; } }
 
 // One entry per chapter. Distress is in seconds (null = no timer).
 export const LEVELS = [

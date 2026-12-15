@@ -1,7 +1,7 @@
 // Intel AI PC mode: hardware check screen, live "silicon" HUD, and Leela's generative-AI radio.
 // The numbers shown here come straight from the OpenVINO tracker running on the player's laptop.
-import { head, intelSend, onRadio } from "./head.js?v=20261216a";
-import { renderer } from "./world.js?v=20261216a";
+import { head, intelSend, onRadio } from "./head.js?v=20261216b";
+import { renderer } from "./world.js?v=20261216b";
 
 const $ = (id) => document.getElementById(id);
 const brand = (s) => String(s || "").replace(/\(R\)/g, "®").replace(/\(TM\)/g, "™").replace(/\s+/g, " ").trim();
@@ -56,6 +56,7 @@ export function showBoot(done) {
   };
   run();
 }
+export function cancelBoot() { bootTimers.forEach(clearTimeout); bootTimers = []; bootDone = null; }
 export function finishBoot() {
   bootTimers.forEach(clearTimeout); bootTimers = [];
   const d = bootDone; bootDone = null; if (d) d();

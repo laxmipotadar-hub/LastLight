@@ -1,14 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js?v=20261216a";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled } from "./audio.js?v=20261216a";
-import { head, calib, startHead, startIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216a";
+import { settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216b";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216b";
+import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216b";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
-  splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight,
-} from "./world.js?v=20261216a";
-import { ai, detectGPU, showBoot, finishBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216a";
+  splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality,
+} from "./world.js?v=20261216b";
+import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216b";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216a";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216b";
 
 const $ = (id) => document.getElementById(id);
 
@@ -18,7 +18,8 @@ addEventListener("keydown", (e) => {
   keys[e.key.toLowerCase()] = true;
   if ((e.key === "p" || e.key === "P" || e.key === "Escape") && mode === "play") pause("Paused.");
   if (e.key === "Escape" && mode === "cinematic") skipCinematic();
-  if ((e.key === "i" || e.key === "I") && head.source === "intel") toggleCompact();
+  if ((e.key === "i" || e.key === "I") && head.source === "intel") { settings.intelHud = { full: "compact", compact: "off", off: "full" }[settings.intelHud] || "full"; storeSettings(); }
+  if (e.key === "Escape" && mode === "settings") closeSettings();
   if (e.key === "Enter") { const b = visibleButtons()[0]; if (b) activate(b); }
 });
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
@@ -53,7 +54,7 @@ function say(who, text, ms = 4500) {
   const el = $("subtitle"); el.innerHTML = `<b>${who}:</b> ${text}`; el.style.display = "block";
   clearTimeout(subTimer); subTimer = setTimeout(() => (el.style.display = "none"), ms);
   try {
-    if (window.speechSynthesis && who === "Leela") { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); }
+    if (window.speechSynthesis && who === "Leela" && settings.voices) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); }
   } catch (e) { /* no speech */ }
 }
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
@@ -65,7 +66,7 @@ setRadioSink((text, meta, done) => {
   el.innerHTML = `<b>Leela 📻:</b> ${esc(text)} ${tag}`; el.style.display = "block"; clearTimeout(subTimer);
   if (done) {
     subTimer = setTimeout(() => (el.style.display = "none"), 7000);
-    try { if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } } catch (e) { /* no speech */ }
+    try { if (window.speechSynthesis && settings.voices) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } } catch (e) { /* no speech */ }
   }
 });
 function radioCtx() {
@@ -115,7 +116,7 @@ function drawMinimap() {
 }
 
 // ---------------------------------------------------------------- screens and dwell-to-select buttons
-const screens = ["sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults", "sCine", "sIntel"];
+const screens = ["sSettings", "sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults", "sCine", "sIntel"];
 function show(id) {
   screens.forEach((s) => $(s).classList.toggle("show", s === id));
   $("hud").style.display = (id === null || id === "sPause" || id === "sCount") ? "block" : "none";
@@ -155,7 +156,26 @@ function activate(btn) {
   if (act === "startHead") beginHead();
   else if (act === "startIntel") beginIntel();
   else if (act === "bootGo") finishBoot();
-  else if (act === "startKeys") { settings.useHead = false; playIntro(openMenu); }
+  else if (act === "startKeys") { settings.useHead = false; if (mode === "calib" && cal.back !== goTitle) { cal.back(); refreshSettings(); } else playIntro(openMenu); }
+  else if (act === "settings") openSettings();
+  else if (act === "setBack") closeSettings();
+  else if (act === "setReset") { Object.assign(settings, SETTING_DEFAULTS); setMusic(true); setVolume(settings.volume); refreshSettings(); toast("Settings reset"); }
+  else if (act === "title") goTitle();
+  else if (act === "loadBack") { cancelBoot(); stopIntel(); if (settings.useHead && !head.ready) settings.useHead = false; loadBack(); }
+  else if (act === "calBack") cal.back();
+  else if (act === "toKeys") { settings.useHead = false; refreshSettings(); toast("Keyboard controls: ← → steer · ↑ fast · ↓ stop"); }
+  else if (act === "toHead") { if (head.ready && head.source === "mediapipe") { settings.useHead = true; startCalib(backToSettings, backToSettings); } else beginHead(backToSettings, backToSettings); }
+  else if (act === "toIntel") beginIntel(backToSettings, backToSettings);
+  else if (act === "deadDown") { settings.dead = Math.max(0.04, +(settings.dead - 0.02).toFixed(2)); refreshSettings(); }
+  else if (act === "deadUp") { settings.dead = Math.min(0.36, +(settings.dead + 0.02).toFixed(2)); refreshSettings(); }
+  else if (act === "dwellDown") { settings.dwell = Math.max(0.6, +(settings.dwell - 0.2).toFixed(1)); refreshSettings(); }
+  else if (act === "dwellUp") { settings.dwell = Math.min(3.0, +(settings.dwell + 0.2).toFixed(1)); refreshSettings(); }
+  else if (act === "shake") { settings.shake = !settings.shake; refreshSettings(); }
+  else if (act === "voices") { settings.voices = !settings.voices; if (!settings.voices) try { speechSynthesis.cancel(); } catch (e) {} refreshSettings(); }
+  else if (act === "quality") { setQuality(getQuality() === "high" ? "low" : "high"); refreshSettings(); }
+  else if (act === "intelHud") { settings.intelHud = { full: "compact", compact: "off", off: "full" }[settings.intelHud] || "full"; refreshSettings(); }
+  else if (act === "volDown") { settings.volume = Math.max(0, +(settings.volume - 0.1).toFixed(1)); setVolume(settings.volume); refreshSettings(); }
+  else if (act === "volUp") { settings.volume = Math.min(1, +(settings.volume + 0.1).toFixed(1)); setVolume(settings.volume); refreshSettings(); }
   else if (act === "story") playIntro(openMenu);
   else if (act === "skipCine") skipCinematic();
   else if (act === "continue") openChapter(Math.min(save.unlocked, LEVELS.length) - 1);
@@ -166,7 +186,12 @@ function activate(btn) {
   else if (act.startsWith("up:")) buy(act.slice(3));
   else if (act === "skipStory") beginPlay();
   else if (act === "resume") startCountdown();
-  else if (act === "recal") startCalib(() => show("sPause"));
+  else if (act === "recal") {
+    if (!head.ready) { toast("Turn on head tracking first", 2200); return; }
+    settings.useHead = true;
+    if (mode === "settings") startCalib(backToSettings, backToSettings);
+    else startCalib(() => { mode = "paused"; show("sPause"); }, () => { mode = "paused"; show("sPause"); });
+  }
   else if (act === "sensDown") { settings.sens = Math.max(0.5, +(settings.sens - 0.1).toFixed(2)); refreshSettings(); }
   else if (act === "sensUp") { settings.sens = Math.min(2.0, +(settings.sens + 0.1).toFixed(2)); refreshSettings(); }
   else if (act === "calm") { settings.calm = !settings.calm; refreshSettings(); }
@@ -176,12 +201,36 @@ function activate(btn) {
   else if (act === "again") openChapter(levelIndex, true);
   else if (act === "next") openChapter(Math.min(levelIndex + 1, LEVELS.length - 1));
 }
+const onOff = (v) => (v ? "ON" : "OFF");
 function refreshSettings() {
-  $("sensLbl").textContent = `Sensitivity: ${Math.round(settings.sens * 100)}%`;
-  $("calmLbl").textContent = `Calm mode: ${settings.calm ? "ON" : "OFF"}`;
-  $("invLbl").textContent = `Invert: ${settings.invert ? "ON" : "OFF"}`;
-  $("musicLbl").textContent = `Music: ${musicEnabled() ? "ON" : "OFF"}`;
+  const cur = !settings.useHead ? "keyboard" : head.source === "intel" ? "intel" : "head";
+  $("setMode").textContent = "Now using: " + { keyboard: "⌨ keyboard / mouse", head: "🙂 head tracking (webcam)", intel: "⚡ Intel AI PC mode (OpenVINO tracker)" }[cur];
+  document.querySelectorAll("#sSettings [data-act=toKeys],#sSettings [data-act=toHead],#sSettings [data-act=toIntel]").forEach((b) =>
+    b.classList.toggle("on", b.dataset.act === { keyboard: "toKeys", head: "toHead", intel: "toIntel" }[cur]));
+  $("sensLbl").textContent = `${Math.round(settings.sens * 100)}%`;
+  $("deadLbl").textContent = `${Math.round(settings.dead * 100)}%`;
+  $("dwellLbl").textContent = `${settings.dwell.toFixed(1)} s`;
+  $("invLbl").textContent = `Invert steering: ${onOff(settings.invert)}`;
+  $("calmLbl").textContent = `Calm mode: ${onOff(settings.calm)}`;
+  $("shakeLbl").textContent = `Camera shake: ${onOff(settings.shake)}`;
+  $("qualLbl").textContent = `Graphics: ${getQuality() === "high" ? "High" : "Low"}`;
+  $("hudLbl").textContent = `Intel panel: ${{ full: "Full", compact: "Small", off: "Hidden" }[settings.intelHud]}`;
+  $("volLbl").textContent = `${Math.round(settings.volume * 100)}%`;
+  $("musicLbl").textContent = `Music: ${onOff(musicEnabled())}`;
+  $("voiceLbl").textContent = `Voices: ${onOff(settings.voices)}`;
+  storeSettings({ music: musicEnabled(), quality: getQuality() });
 }
+
+// ---------------------------------------------------------------- settings screen and back navigation
+let setFrom = "sTitle", setPrevMode = "title", loadBack = () => goTitle();
+function goTitle() { mode = "title"; show("sTitle"); }
+function openSettings(keepOrigin = false) {
+  if (mode !== "settings" && !keepOrigin) { setFrom = (document.querySelector(".screen.show") || {}).id || "sTitle"; setPrevMode = mode; }
+  mode = "settings"; refreshSettings(); show("sSettings");
+  $("setBackLbl").textContent = { sPause: "← Back to the game", sMenu: "← Back to the menu", sTitle: "← Back", sResults: "← Back" }[setFrom] || "← Back";
+}
+function backToSettings() { openSettings(true); }
+function closeSettings() { mode = setPrevMode; show(setFrom); if (setFrom === "sMenu") openMenu(); }
 
 // ---------------------------------------------------------------- menus
 function openMenu() {
@@ -224,20 +273,22 @@ function playIntro(done) {
   const finish = () => { try { startLevel(Math.min(save.unlocked, LEVELS.length) - 1); } catch (e) { console.error(e); } done(); };
   try { playCinematic(finish); } catch (e) { console.error("Story failed to start", e); finish(); }
 }
-async function beginHead() {
-  mode = "loading"; show("sLoad");
+async function beginHead(after = () => playIntro(openMenu), back = goTitle) {
+  loadBack = back; mode = "loading"; show("sLoad"); $("loadFallback").style.display = "none";
+  $("loadMsg").textContent = "Starting camera and head tracking…";
+  $("loadHint").textContent = "Allow camera access when the browser asks. Nothing is recorded or uploaded: tracking runs on your device.";
   const fb = setTimeout(() => { $("loadFallback").style.display = "flex"; }, 12000);
-  try { await startHead($("cam")); clearTimeout(fb); settings.useHead = true; startCalib(() => playIntro(openMenu)); }
+  try { await startHead($("cam")); clearTimeout(fb); if (mode !== "loading") return; settings.useHead = true; startCalib(after, back); }
   catch (e) { failHead(fb); }
 }
-async function beginIntel() {
-  mode = "loading"; show("sLoad"); $("loadFallback").style.display = "none";
+async function beginIntel(after = () => playIntro(openMenu), back = goTitle) {
+  loadBack = back; mode = "loading"; show("sLoad"); $("loadFallback").style.display = "none";
   $("loadMsg").textContent = "Connecting to the Intel OpenVINO tracker…";
   $("loadHint").textContent = "It runs the head-tracking AI on this laptop's Intel NPU.";
   try {
-    await startIntel(); settings.useHead = true;
+    await startIntel(); if (mode !== "loading") { stopIntel(); return; } settings.useHead = true;
     mode = "boot"; show("sIntel");
-    showBoot(() => startCalib(() => playIntro(openMenu)));
+    showBoot(() => startCalib(after, back));
   } catch (e) {
     $("loadMsg").textContent = "Intel tracker not found.";
     $("loadHint").innerHTML = "On the Intel AI PC, double-click <b>intel\\run_intel.bat</b> in the project folder and wait for the line <i>WebSocket: ws://127.0.0.1:8766</i>. Then try again, or play with the keyboard below.";
@@ -251,7 +302,7 @@ function failHead(fb) {
     $("loadFallback").style.display = "flex";
   }
 }
-const cal = { step: 0, t: 0, wait: 0, acc: {}, n: 0, done: null };
+const cal = { step: 0, t: 0, wait: 0, acc: {}, n: 0, done: null, back: () => goTitle() };
 const CAL_TEXT = [
   "Sit comfortably and look at the orange dot.",
   "Turn or tilt your head LEFT, only as far as is comfortable, and hold.",
@@ -261,7 +312,7 @@ const CAL_TEXT = [
   "Calibrated! Turn or tilt to steer, bend down to go fast, open your mouth to stop.",
 ];
 const HOLD = [3, 1, 1, 0.8, 0.8];
-function startCalib(done) { mode = "calib"; Object.assign(cal, { step: 0, t: 0, wait: 0, acc: {}, n: 0, done }); show("sCalib"); }
+function startCalib(done, back = goTitle) { mode = "calib"; Object.assign(cal, { step: 0, t: 0, wait: 0, acc: {}, n: 0, done, back }); show("sCalib"); }
 function calNext() { Object.assign(cal, { step: cal.step + 1, t: 0, wait: 0, acc: {}, n: 0 }); sfx.select(); }
 function updateCalib(dt) {
   if (cal.step > 4) return;
@@ -295,7 +346,7 @@ function updateCalib(dt) {
     else if (cal.step === 3 && !skip) calib.mouthOpen = Math.max(0.03, (a.d / n) * 0.5);
     else if (cal.step === 4 && !skip) { calib.pitchDown = (a.d / n) * 0.8; calib.pitchSign = Math.sign(calib.pitchDown) || 1; }
     calNext();
-    if (cal.step === 5) { $("calibText").textContent = CAL_TEXT[5]; $("calibFill").style.width = "100%"; cal.step = 6; setTimeout(() => cal.done && cal.done(), 1800); }
+    if (cal.step === 5) { $("calibText").textContent = CAL_TEXT[5]; $("calibFill").style.width = "100%"; cal.step = 6; setTimeout(() => mode === "calib" && cal.done && cal.done(), 1800); }
   }
 }
 
@@ -536,6 +587,9 @@ const CALSPEED = +(new URLSearchParams(location.search).get("calspeed") || 1);  
 window.__ll = { game, head, calib, ai, people: () => people, boat, setMode: (m) => (mode = m) };     // debug handle for automated tests
 startLevel(0);
 detectGPU();
+setVolume(settings.volume);
+if (loadedExtra("music") === false) setMusic(false);
+if (loadedExtra("quality") === "low" && !new URLSearchParams(location.search).get("quality")) setQuality("low");
 if (new URLSearchParams(location.search).get("tracker") === "intel") $("intelHint").style.display = "block";
 let last = performance.now(), hudT = 0, gameFps = 60;
 function frame(now) {
@@ -551,7 +605,7 @@ function frame(now) {
   else if (mode === "count") {
     countT -= dt; $("countdown").textContent = Math.max(1, Math.ceil(countT));
     if (countT <= 0) { mode = "play"; show(null); }
-  } else if (mode !== "paused") {   // gentle idle drift behind menus
+  } else if (mode !== "paused" && !(mode === "settings" && setPrevMode === "paused") && !(mode === "calib" && cal.back !== goTitle && setPrevMode === "paused")) {   // gentle idle drift behind menus
     game.heading = Math.sin(t * 0.1) * 0.6; boat.rotation.y = game.heading; game.speed = 0;
     boatVis.position.y = waveH(boat.position.x, boat.position.z, t) - 0.15;
     boatVis.rotation.z = Math.sin(t * 1.7) * 0.04;
@@ -567,7 +621,8 @@ function frame(now) {
   }
   if (mode === "play" || mode === "paused" || mode === "count") drawMinimap();
   if (head.source === "intel") {
-    const showBadge = !["cinematic", "boot", "title", "loading"].includes(mode);
+    const showBadge = !["cinematic", "boot", "title", "loading", "settings"].includes(mode) && settings.intelHud !== "off";
+    $("intelBadge").classList.toggle("compact", settings.intelHud === "compact");
     $("intelBadge").style.display = showBadge ? "block" : "none";
     if (showBadge) updateIntelHUD(dt, gameFps, mode === "play");
   }

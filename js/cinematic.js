@@ -2,13 +2,13 @@
 // the village, a goodbye on the pier, the cyclone, Appa leaving, the flood,
 // Mira's house collapsing, her plea at the relief camp, Arjun building the boat,
 // Captain Leela on the radio, and the launch.
-import { LEVELS } from "./config.js?v=20261216a";
-import { tone, sfx } from "./audio.js?v=20261216a";
-import { makeCharacter, animateCharacter, setPose, setTalking, portraitSVG, CAST } from "./characters.js?v=20261216a";
+import { LEVELS, settings } from "./config.js?v=20261216b";
+import { tone, sfx } from "./audio.js?v=20261216b";
+import { makeCharacter, animateCharacter, setPose, setTalking, portraitSVG, CAST } from "./characters.js?v=20261216b";
 import {
   THREE, scene, camera, setAtmosphere, boat, boatVis, miraOnBoat, buildLevel, showCamp, strike, sparks, hitFlash,
   lighthouse, makeHouse, stdMat, glowMat, groundH, waveH, setDockMarkers,
-} from "./world.js?v=20261216a";
+} from "./world.js?v=20261216b";
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -135,7 +135,7 @@ if (window.speechSynthesis) { loadVoices(); speechSynthesis.onvoiceschanged = lo
 const VOICE = { mira: [1.35, 1.0], appa: [0.75, 0.92], arjun: [1.1, 1.08], leela: [1.0, 1.0], paati: [1.25, 0.85], villager: [0.85, 0.95] };
 function speak(who, text) {
   try {
-    if (!window.speechSynthesis) return; speechSynthesis.cancel();
+    if (!window.speechSynthesis || !settings.voices) return; speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text), [pitch, rate] = VOICE[who] || [1, 1];
     u.pitch = pitch; u.rate = rate; u.volume = 1;
     const female = ["mira", "leela", "paati"].includes(who);
