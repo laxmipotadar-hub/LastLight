@@ -1,13 +1,13 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled } from "./audio.js";
-import { head, calib, startHead, pollHead, headSteer, headPitch, headSpeed, steerSignal } from "./head.js";
+import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js?v=20261215c";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled } from "./audio.js?v=20261215c";
+import { head, calib, startHead, pollHead, headSteer, headPitch, headSpeed, steerSignal } from "./head.js?v=20261215c";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld,
-} from "./world.js";
+} from "./world.js?v=20261215c";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261215c";
 
 const $ = (id) => document.getElementById(id);
 
@@ -121,10 +121,11 @@ function updateCursor(dt) {
   if (!snap) { cursor.target = null; cursor.t = 0; return; }
   if (cursor.target !== best) { cursor.target = best; cursor.t = 0; }
   cursor.t += dt; best.classList.add("hot");
-  const prog = Math.max(0, cursor.t / settings.dwell);
+  const dwell = settings.dwell * (mode === "cinematic" ? 2 : 1);
+  const prog = Math.max(0, cursor.t / dwell);
   best.querySelector(".fill").style.width = Math.min(100, prog * 100) + "%";
   const q = Math.floor(prog * 4); if (q !== cursor.q) { cursor.q = q; if (q > 0 && q < 4) sfx.tick(prog); }
-  if (cursor.t >= settings.dwell) { cursor.t = -0.8; activate(best); }
+  if (cursor.t >= dwell) { cursor.t = -0.8; activate(best); }
 }
 
 function activate(btn) {
@@ -197,19 +198,14 @@ function buy(part) {
 // ---------------------------------------------------------------- camera start and calibration
 function playIntro(done) {
   mode = "cinematic"; show("sCine"); $("hud").style.display = "none";
-  playCinematic(() => { startLevel(Math.min(save.unlocked, LEVELS.length) - 1); done(); });
+  const finish = () => { try { startLevel(Math.min(save.unlocked, LEVELS.length) - 1); } catch (e) { console.error(e); } done(); };
+  try { playCinematic(finish); } catch (e) { console.error("Story failed to start", e); finish(); }
 }
 async function beginHead() {
   mode = "loading"; show("sLoad");
   const fb = setTimeout(() => { $("loadFallback").style.display = "flex"; }, 12000);
-  const starting = startHead($("cam"));
-  // the story plays while the camera and tracking model load
-  playIntro(async () => {
-    show("sLoad");
-    try { await starting; clearTimeout(fb); settings.useHead = true; startCalib(openMenu); }
-    catch (e) { failHead(fb); }
-  });
-  try { await starting; settings.useHead = true; } catch (e) { /* handled after the story */ }
+  try { await startHead($("cam")); clearTimeout(fb); settings.useHead = true; startCalib(() => playIntro(openMenu)); }
+  catch (e) { failHead(fb); }
 }
 function failHead(fb) {
   {
@@ -464,7 +460,7 @@ function frame(now) {
   if (mode === "play") { updatePlay(dt, t); hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); } }
   else if (mode === "calib") updateCalib(dt);
   else if (mode === "story") updateStory(dt);
-  else if (mode === "cinematic") updateCinematic(dt, t);
+  else if (mode === "cinematic") { try { updateCinematic(dt, t); } catch (e) { console.error("Story error", e); skipCinematic(); } }
   else if (mode === "count") {
     countT -= dt; $("countdown").textContent = Math.max(1, Math.ceil(countT));
     if (countT <= 0) { mode = "play"; show(null); }
