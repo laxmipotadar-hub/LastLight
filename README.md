@@ -25,6 +25,12 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 - **Stars, coins and progress** saved in the browser; the relief camp on the shore grows as you rescue more people
 - **Story** told through chapter intros, radio hints from Captain Leela and lines from rescued villagers
 
+## ⚡ Intel AI PC mode (OpenVINO on the NPU)
+
+On an Intel Core Ultra laptop, head tracking can run on the **NPU (Intel AI Boost)** using **Intel OpenVINO** and three Intel pre-trained models: face-detection-retail-0004, head-pose-estimation-adas-0001 and facial-landmarks-35-adas-0002. Double-click `intel\run_intel.bat`, then choose **⚡ Intel AI PC mode** in the game. A live badge shows which Intel device each model runs on and its latency, and `intel\benchmark.bat` compares NPU, GPU and CPU.
+
+Full setup, proof checklist and demo tips: [intel/README_INTEL.md](intel/README_INTEL.md)
+
 ## How to play
 
 1. Open the game link in Chrome or Edge on a laptop with a webcam.
@@ -84,6 +90,7 @@ LastLight/
 │   ├── head.js         # webcam head tracking (MediaPipe) + One Euro filter + calibration maths
 │   ├── audio.js        # synthesised sound effects and positional fog whistles
 │   └── config.js       # settings, chapter data, garage upgrades, save data
+├── intel/              # Intel AI PC mode: OpenVINO NPU head tracker, model downloader, benchmark
 ├── docs/GAME_DESIGN.md # story, mechanics and accessibility design
 ├── CREDITS.md
 └── LICENSE

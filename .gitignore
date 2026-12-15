@@ -3,3 +3,7 @@ node_modules/
 desktop/node_modules/
 desktop/dist/
 desktop/app/
+intel/.venv/
+intel/models/
+intel/benchmark_results.md
+__pycache__/

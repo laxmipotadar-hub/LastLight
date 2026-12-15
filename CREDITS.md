@@ -10,3 +10,5 @@
 | 3D models | Built from code primitives in `js/world.js` | Original, MIT |
 | Sound effects | Synthesised with the Web Audio API in `js/audio.js` | Original, MIT |
 | Voice hints | Browser text-to-speech (Web Speech API) | Built into the browser |
+| Intel AI PC mode | [OpenVINO](https://github.com/openvinotoolkit/openvino) runtime; Intel Open Model Zoo models face-detection-retail-0004, head-pose-estimation-adas-0001, facial-landmarks-35-adas-0002 | Apache 2.0 |
+| Webcam access in Intel mode | OpenCV, websockets (Python) | Apache 2.0 / BSD |

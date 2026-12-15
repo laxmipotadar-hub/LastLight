@@ -25,6 +25,7 @@
 <div id="cursor"></div>
 
 <!-- In-game HUD -->
+<div id="intelBadge"></div>
 <div id="hud">
   <div id="chapterTag">Chapter 1</div>
   <div id="objective">Rescue 8 more</div>
@@ -46,7 +47,9 @@
   <div class="row">
     <button class="btn" data-act="startHead"><div class="fill"></div><span class="lbl">▶ Play with head tracking</span></button>
     <button class="btn" data-act="startKeys"><div class="fill"></div><span class="lbl">⌨ Keyboard / mouse mode</span></button>
+    <button class="btn intelBtn" data-act="startIntel"><div class="fill"></div><span class="lbl">⚡ Intel AI PC mode<br><small>OpenVINO on the NPU</small></span></button>
   </div>
+  <div id="intelHint" class="small" style="display:none;color:#7fd4ff">The Intel tracker opened this page: choose <b>⚡ Intel AI PC mode</b>.</div>
   <div class="small">Head mode needs one click to allow the camera (browsers require it). After that, everything is hands-free: hold your gaze on a button to select it.<br>Head controls: turn or tilt to steer · bend down to go fast · open your mouth to stop.<br>Keyboard: ← → steer · ↑ fast · ↓ or Space stop · P pause · Enter select.</div>
 </div>
 

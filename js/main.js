@@ -1,7 +1,7 @@
 // Game flow, gameplay, HUD and hands-free menus.
 import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js?v=20261215c";
 import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled } from "./audio.js?v=20261215c";
-import { head, calib, startHead, pollHead, headSteer, headPitch, headSpeed, steerSignal } from "./head.js?v=20261215c";
+import { head, calib, startHead, startIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal } from "./head.js?v=20261215c";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld,
@@ -132,6 +132,7 @@ function activate(btn) {
   const act = btn.dataset.act; if (!act || btn.disabled) return;
   audio(); startLoops(); startMusic(); sfx.select();
   if (act === "startHead") beginHead();
+  else if (act === "startIntel") beginIntel();
   else if (act === "startKeys") { settings.useHead = false; playIntro(openMenu); }
   else if (act === "story") playIntro(openMenu);
   else if (act === "skipCine") skipCinematic();
@@ -207,6 +208,19 @@ async function beginHead() {
   try { await startHead($("cam")); clearTimeout(fb); settings.useHead = true; startCalib(() => playIntro(openMenu)); }
   catch (e) { failHead(fb); }
 }
+async function beginIntel() {
+  mode = "loading"; show("sLoad"); $("loadFallback").style.display = "none";
+  $("loadMsg").textContent = "Connecting to the Intel OpenVINO tracker…";
+  $("loadHint").textContent = "It runs the head-tracking AI on this laptop's Intel NPU.";
+  try {
+    await startIntel(); settings.useHead = true; $("intelBadge").style.display = "block";
+    startCalib(() => playIntro(openMenu));
+  } catch (e) {
+    $("loadMsg").textContent = "Intel tracker not found.";
+    $("loadHint").innerHTML = "On the Intel AI PC, double-click <b>intel\\run_intel.bat</b> in the project folder and wait for the line <i>WebSocket: ws://127.0.0.1:8766</i>. Then try again, or play with the keyboard below.";
+    $("loadFallback").style.display = "flex";
+  }
+}
 function failHead(fb) {
   {
     clearTimeout(fb); mode = "loading"; show("sLoad"); $("loadMsg").textContent = "Camera or head tracking could not start.";
@@ -234,7 +248,10 @@ function updateCalib(dt) {
   const a = cal.acc, add = (k, v) => (a[k] = (a[k] || 0) + v);
   let ok = false;
   if (cal.step === 0) { ok = true; add("yaw", head.yaw); add("pitch", head.pitch); add("roll", head.roll); add("mouth", head.mouth); add("size", head.size); }
-  else if (cal.step === 1) { const sg = steerSignal(); ok = sg < -0.22; if (ok) add("s", sg); }
+  else if (cal.step === 1) {
+    if (head.source === "intel") { calib.flip = 1; const sg = steerSignal(); ok = Math.abs(sg) > 0.3; if (ok) add("s", sg); }
+    else { const sg = steerSignal(); ok = sg < -0.22; if (ok) add("s", sg); }
+  }
   else if (cal.step === 2) { const sg = steerSignal(); ok = sg > 0.22; if (ok) add("s", sg); }
   else if (cal.step === 3) { const d = head.mouth - calib.mouth0; ok = d > 0.04; if (ok) add("d", d); }
   else if (cal.step === 4) { const d = head.pitch - calib.pitch0; ok = Math.abs(d) > 0.03 && Math.abs(steerSignal()) < 0.5; if (ok) add("d", d); }
@@ -244,10 +261,13 @@ function updateCalib(dt) {
   if (cal.t >= HOLD[cal.step] || skip) {
     const n = Math.max(1, cal.n);
     if (cal.step === 0) Object.assign(calib, { yaw0: a.yaw / n, pitch0: a.pitch / n, roll0: a.roll / n, mouth0: a.mouth / n, size0: a.size / n });
-    else if (cal.step === 1) calib.rangeL = Math.max(0.3, -a.s / n * 0.85);
+    else if (cal.step === 1) {
+      if (head.source === "intel") { calib.flip = a.s < 0 ? 1 : -1; calib.rangeL = Math.max(0.3, Math.abs(a.s / n) * 0.85); }
+      else calib.rangeL = Math.max(0.3, -a.s / n * 0.85);
+    }
     else if (cal.step === 2) calib.rangeR = Math.max(0.3, a.s / n * 0.85);
     else if (cal.step === 3 && !skip) calib.mouthOpen = Math.max(0.03, (a.d / n) * 0.5);
-    else if (cal.step === 4 && !skip) calib.pitchDown = (a.d / n) * 0.8;
+    else if (cal.step === 4 && !skip) { calib.pitchDown = (a.d / n) * 0.8; calib.pitchSign = Math.sign(calib.pitchDown) || 1; }
     calNext();
     if (cal.step === 5) { $("calibText").textContent = CAL_TEXT[5]; $("calibFill").style.width = "100%"; cal.step = 6; setTimeout(() => cal.done && cal.done(), 1800); }
   }
@@ -451,7 +471,7 @@ function updateCamera(dt) {
 
 // ---------------------------------------------------------------- main loop
 startLevel(0);
-let last = performance.now(), hudT = 0;
+let last = performance.now(), hudT = 0, badgeT = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
   pollHead(now);
@@ -479,7 +499,17 @@ function frame(now) {
     if ($("speedLbl").textContent !== lbl) { $("speedLbl").textContent = lbl; $("speedLbl").className = "spd " + lbl.toLowerCase(); }
   }
   if (mode === "play" || mode === "paused" || mode === "count") drawMinimap();
+  if (head.source === "intel" && head.intel) {
+    badgeT += dt;
+    if (badgeT > 0.5) {
+      badgeT = 0; const m = head.intel, d = m.devices || {}, ms = m.ms || {};
+      $("intelBadge").innerHTML = m.disconnected ? "⚠ Intel tracker disconnected"
+        : `<b>⚡ Intel® OpenVINO™</b> head tracking<br>Pose + landmarks on <b>${d.pose}</b> · ${m.deviceName || ""}<br>` +
+          `${(ms.pose || 0).toFixed(1)} ms pose · ${(ms.lmk || 0).toFixed(1)} ms landmarks · face on ${d.face} · ${Math.round(m.fps || 0)} fps`;
+    }
+  }
   renderWorld(dt);
   requestAnimationFrame(frame);
+if (new URLSearchParams(location.search).get("tracker") === "intel") $("intelHint").style.display = "block";
 }
 requestAnimationFrame(frame);

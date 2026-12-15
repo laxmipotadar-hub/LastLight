@@ -26,11 +26,12 @@ class OneEuro {
 
 // yaw: nose offset between the cheeks (+ = turned to the player's LEFT, because the camera image is not mirrored)
 // roll: angle of the eye line (+ = tilted to the player's LEFT)
-export const head = { yaw: 0, pitch: 0, roll: 0, mouth: 0, size: 0, face: false, lastSeen: 0, ready: false };
+export const head = { yaw: 0, pitch: 0, roll: 0, mouth: 0, size: 0, face: false, lastSeen: 0, ready: false, source: "mediapipe", intel: null };
 export const calib = {
   yaw0: 0, pitch0: 0, roll0: 0, mouth0: 0.02, size0: 0.3,
   rangeL: 0.6, rangeR: 0.6,          // comfortable steering range (steer-signal units)
   mouthOpen: 0.09, pitchDown: 0.06, // thresholds measured in calibration (relative to neutral)
+  flip: 1, pitchSign: 1,            // only the Intel tracker needs these (its angle signs are learned in calibration)
 };
 
 const f = { yaw: new OneEuro(), pitch: new OneEuro(), roll: new OneEuro(), mouth: new OneEuro(2, 4), size: new OneEuro(0.8, 2) };
@@ -46,6 +47,32 @@ export async function startHead(videoEl) {
   try { landmarker = await FaceLandmarker.createFromOptions(vision, opts("GPU")); }
   catch (e) { landmarker = await FaceLandmarker.createFromOptions(vision, opts("CPU")); }
   head.ready = true;
+}
+
+// ---------------------------------------------------------------- Intel OpenVINO tracker (runs on the NPU, streams over WebSocket)
+export function startIntel(url = "ws://127.0.0.1:8766", timeoutMs = 4000) {
+  return new Promise((resolve, reject) => {
+    let ws, opened = false;
+    try { ws = new WebSocket(url); } catch (e) { reject(e); return; }
+    const timer = setTimeout(() => { if (!opened) { try { ws.close(); } catch (e) {} reject(new Error("no tracker")); } }, timeoutMs);
+    ws.onopen = () => { opened = true; clearTimeout(timer); head.source = "intel"; head.ready = true; resolve(); };
+    ws.onerror = () => { if (!opened) { clearTimeout(timer); reject(new Error("no tracker")); } };
+    ws.onclose = () => { if (opened) { head.face = false; head.intel = { ...(head.intel || {}), disconnected: true }; } };
+    ws.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      const now = performance.now(), t = now / 1000;
+      head.intel = m;
+      if (m.face && m.yaw !== undefined) {
+        // degrees -> the same units the webcam (MediaPipe) path produces
+        head.yaw = f.yaw.filter(m.yaw / 90, t);
+        head.pitch = f.pitch.filter(m.pitch * 0.0047, t);
+        head.roll = f.roll.filter((m.roll * Math.PI) / 180, t);
+        head.mouth = f.mouth.filter(m.mouth, t);
+        head.size = f.size.filter(m.size, t);
+        head.face = true; head.lastSeen = now;
+      } else if (now - head.lastSeen > 350) head.face = false;
+    };
+  });
 }
 
 export function pollHead(nowMs) {
@@ -71,7 +98,7 @@ export function pollHead(nowMs) {
 export function steerSignal() {
   const yaw = -(head.yaw - calib.yaw0) / 0.2;
   const roll = -(head.roll - calib.roll0) / 0.3;
-  return Math.abs(roll) > Math.abs(yaw) ? roll + yaw * 0.3 : yaw + roll * 0.3;
+  return calib.flip * (Math.abs(roll) > Math.abs(yaw) ? roll + yaw * 0.3 : yaw + roll * 0.3);
 }
 
 function shape(n, curve) {
@@ -89,7 +116,7 @@ export function headSteer(curve = true) {
 }
 
 // -1 (up) .. +1 (down), used for the menu cursor.
-export function headPitch() { return shape((head.pitch - calib.pitch0) / 0.07, false); }
+export function headPitch() { return shape(calib.pitchSign * (head.pitch - calib.pitch0) / 0.07, false); }
 
 // Speed control: -1 = brake (mouth open), 0 = cruise, up to +1 = full speed (head bent down or leaning in).
 export function headSpeed() {

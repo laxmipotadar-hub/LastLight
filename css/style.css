@@ -127,3 +127,11 @@ h1 span { color: var(--accent); text-shadow: 0 0 30px rgba(255,138,31,0.75), 0 0
 #cineTitle.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .cineSkip { position: absolute; top: 2vh; right: 2vw; z-index: 4; margin: 0; }
 .cineSkip .btn { min-width: 170px; min-height: 80px; font-size: 22px; }
+
+/* ---------- Intel AI PC mode ---------- */
+.intelBtn { border-color: #3aa0ff; background: rgba(0,113,197,0.22); }
+.intelBtn small { color: #b9dcff; }
+#intelBadge { display: none; position: fixed; left: 20px; top: 74px; z-index: 30; pointer-events: none; font-size: 14px; line-height: 1.45;
+  background: rgba(0,60,120,0.72); border: 1px solid rgba(120,190,255,0.6); border-radius: 12px; padding: 8px 12px; color: #e8f4ff;
+  backdrop-filter: blur(8px); box-shadow: 0 0 20px rgba(0,113,197,0.45); }
+#intelBadge b { color: #7fd4ff; }
