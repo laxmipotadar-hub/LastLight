@@ -1,0 +1,68 @@
+:root { --ink:#f4f7fb; --muted:#b8c7d6; --accent:#ff8a1f; --good:#3ddc84; --bad:#ff4d4d; --panel:rgba(8,20,34,0.82); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#0b1a2a; color:var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  canvas#game { display:block; position:fixed; inset:0; }
+  video#cam { position:fixed; width:1px; height:1px; opacity:0; pointer-events:none; }
+
+  /* HUD */
+  #hud { position:fixed; inset:0; pointer-events:none; display:none; }
+  #objective { position:absolute; top:18px; left:50%; transform:translateX(-50%); background:var(--panel);
+    padding:12px 26px; border-radius:14px; font-size:30px; font-weight:700; white-space:nowrap; }
+  #coins { position:absolute; top:18px; right:200px; background:var(--panel); padding:12px 20px; border-radius:14px; font-size:28px; font-weight:700; }
+  #minimap { position:absolute; top:14px; right:14px; width:170px; height:170px; border-radius:50%;
+    background:rgba(8,20,34,0.75); border:3px solid rgba(255,255,255,0.35); }
+  #seats { position:absolute; left:20px; bottom:20px; background:var(--panel); padding:14px 18px; border-radius:14px; }
+  #seats .label, #hullbox .label { font-size:18px; color:var(--muted); margin-bottom:8px; }
+  #seatIcons { display:flex; gap:10px; }
+  .seat { width:38px; height:38px; border-radius:50%; border:3px solid #fff; }
+  .seat.full { background:var(--accent); border-color:var(--accent); }
+  #hullbox { position:absolute; right:20px; bottom:20px; background:var(--panel); padding:14px 18px; border-radius:14px; width:280px; }
+  #hullbar { height:22px; border-radius:11px; background:#22303f; overflow:hidden; }
+  #hullfill { height:100%; width:100%; background:var(--good); transition:width .2s; }
+  #hullnum { font-size:22px; font-weight:700; margin-top:6px; }
+  #headind { position:absolute; bottom:22px; left:50%; transform:translateX(-50%); width:240px; height:46px; }
+  #headind .track { position:absolute; left:0; right:0; top:22px; height:4px; background:rgba(255,255,255,0.35); border-radius:2px; }
+  #headind .dot { position:absolute; top:12px; width:24px; height:24px; margin-left:-12px; border-radius:50%; background:var(--good); left:50%; }
+  #headind .dot.lost { background:#777; }
+  #headind .cap { position:absolute; top:-6px; width:100%; text-align:center; font-size:14px; color:var(--muted); }
+  #subtitle { position:absolute; bottom:110px; left:50%; transform:translateX(-50%); max-width:80%;
+    background:rgba(0,0,0,0.75); padding:12px 22px; border-radius:12px; font-size:26px; text-align:center; display:none; }
+  #subtitle b { color:#ffd166; }
+  #toast { position:absolute; top:90px; left:50%; transform:translateX(-50%); font-size:26px; font-weight:700;
+    background:rgba(0,0,0,0.6); padding:8px 18px; border-radius:10px; display:none; }
+
+  /* Screens */
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; flex-direction:column;
+    background:radial-gradient(ellipse at center, rgba(12,34,56,0.80), rgba(4,10,18,0.94)); text-align:center; padding:30px; }
+  .screen.show { display:flex; }
+  h1 { font-size:72px; margin:0 0 6px; letter-spacing:1px; }
+  h1 span { color:var(--accent); }
+  h2 { font-size:44px; margin:0 0 14px; }
+  .tag { font-size:24px; color:var(--muted); max-width:900px; margin:0 auto 34px; line-height:1.4; }
+  .row { display:flex; gap:48px; flex-wrap:wrap; justify-content:center; margin-top:10px; }
+  .btn { position:relative; min-width:260px; min-height:110px; padding:18px 28px; border-radius:20px; border:3px solid rgba(255,255,255,0.7);
+    background:rgba(255,255,255,0.08); color:var(--ink); font-size:28px; font-weight:700; cursor:pointer; overflow:hidden; font-family:inherit; }
+  .btn:hover, .btn.hot { border-color:var(--accent); background:rgba(255,138,31,0.18); }
+  .btn .fill { position:absolute; left:0; bottom:0; height:100%; width:0; background:rgba(255,138,31,0.45); pointer-events:none; }
+  .btn .lbl { position:relative; }
+  .small { font-size:18px; color:var(--muted); margin-top:28px; max-width:900px; line-height:1.5; }
+  #cursor { position:fixed; width:44px; height:44px; margin:-22px 0 0 -22px; border-radius:50%; border:4px solid var(--accent);
+    box-shadow:0 0 18px rgba(255,138,31,0.8); pointer-events:none; display:none; z-index:50; }
+  #calibDot { width:40px; height:40px; border-radius:50%; background:var(--accent); margin:30px auto; box-shadow:0 0 30px var(--accent); }
+  #calibText { font-size:38px; font-weight:700; max-width:1000px; line-height:1.35; }
+  #calibBar { width:420px; height:20px; border-radius:10px; background:#22303f; margin:24px auto 0; overflow:hidden; }
+  #calibFill { height:100%; width:0; background:var(--good); }
+  #storyText { font-size:40px; max-width:1100px; line-height:1.45; min-height:180px; }
+  #stars { font-size:90px; letter-spacing:12px; margin:10px 0; }
+  .stat { font-size:28px; margin:6px 0; }
+  #countdown { font-size:120px; font-weight:800; }
+  #loadMsg { font-size:30px; }
+  .settingRow { font-size:24px; margin:8px 0 0; color:var(--muted); }
+
+  #chapterTag { position:absolute; top:22px; left:20px; background:var(--panel); padding:10px 18px; border-radius:12px; font-size:20px; color:var(--muted); }
+  .btn:disabled { opacity:0.4; cursor:not-allowed; }
+  .btn small { font-size:20px; font-weight:500; color:var(--muted); }
+  #garageMsg { font-size:24px; color:#ffd166; min-height:34px; margin-top:16px; }
+  .coinsLine { font-size:26px; margin-bottom:20px; color:var(--muted); }
+  #resEnd { font-size:24px; color:#ffd166; margin-top:12px; }

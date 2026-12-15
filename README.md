@@ -1,0 +1,99 @@
+# Last Light: Mira's Rescue
+
+**After the cyclone, Mira steers her rescue boat with nothing but her head. So do you.**
+
+A 3D rescue game that you can play **without hands**: a webcam tracks your head movement, and that is the only controller you need. Built for **Game for Good 2026, Track 1 (PS02: AccessQuest, Gaming Without Barriers)**.
+
+▶ **Play in your browser:** https://laxmipotadar-hub.github.io/LastLight/
+
+## The story
+
+A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his boat out to help stranded fishermen and doesn't come back. Mira loses her hands when her house collapses, and the rescue teams are overwhelmed. Her friend Arjun builds her a head-controlled steering rig, and Mira sets out to bring her neighbours home.
+
+## Features
+
+- **3 chapters**: First Waters (tutorial), The Debris Field, and Fog Bank (navigate by sound)
+- **Rescue loop**: pick up stranded people, manage 4 seats, ferry them to the dock before their distress bars run out
+- **Hazards**: floating logs and rocks damage your hull; if it breaks, Arjun tows you home
+- **Arjun's Garage**: spend rescue coins on Engine, Hull and Seats upgrades that change how the boat plays and how it looks
+- **Stars, coins and progress** saved in the browser; the relief camp on the shore grows as you rescue more people
+- **Story** told through chapter intros, radio hints from Captain Leela and lines from rescued villagers
+
+## How to play
+
+1. Open the game link in Chrome or Edge on a laptop with a webcam.
+2. Click **Play with head tracking** and allow the camera. This is the only click; browsers require it.
+3. **Calibrate** (about 10 seconds): look at the dot, turn your head left as far as is comfortable, then right.
+4. **Steer the boat by turning your head.** The boat moves forward on its own.
+5. Drive into the white ring around a stranded person and stay there while the green circle fills to bring them aboard.
+6. The boat holds **4 people**. Bring them to the **green dock** on the shore.
+7. Rescue everyone before their distress bars run out. Avoid logs and rocks, which damage your hull.
+
+**Menus are hands-free:** a head-controlled cursor snaps to the nearest button; hold your gaze on a button to select it.
+
+**Keyboard mode:** ← → or A / D to steer, P to pause, Enter to select.
+
+## Accessibility features
+
+- **Fully playable with head movement only** after the one camera-permission click
+- **Calibration to each player's own comfortable range**: small movements are enough
+- **One Euro smoothing filter and dead zone** for steady control, including for players with tremors
+- **Dwell-to-select menus** with snapping, so no precise aiming is needed
+- **Auto-pause when your face leaves the camera**, then a hands-free pause menu and a 3-second resume countdown
+- **Calm mode**: no distress timers and no hull damage
+- **Adjustable sensitivity** and **invert steering** in the pause menu
+- **No game over**: if the hull breaks, Arjun tows you back and you keep your passengers
+- **Large, high-contrast UI**, subtitles for every line, and spoken radio hints (text to speech)
+- **Fixed third-person camera** that does not turn with your head, which avoids motion sickness
+- **Privacy**: head tracking runs entirely on your device; no video is recorded or uploaded
+
+## Tech
+
+- **Three.js** for the 3D world (animated low-poly sea, boat, people, hazards, shore camp)
+- **MediaPipe Face Landmarker** (in the browser, via WebAssembly) for real-time head tracking from face landmarks
+- **Web Audio API** for synthesised sound effects, so no audio files are needed
+- Plain ES modules with no build step and no install, hosted free on **GitHub Pages**
+
+## Project structure
+
+```
+LastLight/
+├── index.html          # screens, HUD and menu markup
+├── css/style.css       # large, high-contrast UI styles
+├── js/
+│   ├── main.js         # game flow, gameplay loop, HUD, hands-free menus, calibration
+│   ├── world.js        # Three.js scene: sea, shore camp, Mira's boat, level builder
+│   ├── head.js         # webcam head tracking (MediaPipe) + One Euro filter + calibration maths
+│   ├── audio.js        # synthesised sound effects and positional fog whistles
+│   └── config.js       # settings, chapter data, garage upgrades, save data
+├── docs/GAME_DESIGN.md # story, mechanics and accessibility design
+├── CREDITS.md
+└── LICENSE
+```
+
+## Run locally
+
+Browsers only allow the camera on `https://` or `localhost`, so use a local server:
+
+```
+python -m http.server 8000
+```
+
+Then open http://localhost:8000.
+
+## Roadmap
+
+- Chapters 4 to 6 (Appa's map trail, the lighthouse reunion, the night finale)
+- Character customisation and more boats
+- A native Unity version with an Intel OpenVINO head-pose backend
+- Single-switch input, one-side steering mode, and a gentle neck warm-up mode reviewed by a physiotherapist
+
+## Team
+
+- Laxmi Potadar ([@laxmipotadar-hub](https://github.com/laxmipotadar-hub))
+
+## Credits
+
+- 3D engine: [three.js](https://threejs.org) (MIT)
+- Head tracking: [MediaPipe Tasks Vision](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0)
+- All 3D models are built from code primitives; all sounds are synthesised in code.

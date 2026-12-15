@@ -1,0 +1,407 @@
+// Game flow, gameplay, HUD and hands-free menus.
+import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js";
+import { audio, tone, sfx } from "./audio.js";
+import { head, calib, startHead, pollHead, headSteer, headPitch } from "./head.js";
+import {
+  THREE, renderer, scene, camera, setAtmosphere, waveH, animateSea, DOCK, dockRing, showCamp,
+  boat, boatVis, seatModels, showUpgrades, splash, updateSplashes, buildLevel,
+} from "./world.js";
+
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------- keyboard / mouse input
+const keys = {};
+addEventListener("keydown", (e) => {
+  keys[e.key.toLowerCase()] = true;
+  if ((e.key === "p" || e.key === "P" || e.key === "Escape") && mode === "play") pause("Paused.");
+  if (e.key === "Enter") { const b = visibleButtons()[0]; if (b) activate(b); }
+});
+addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
+const keySteer = () => (keys["arrowright"] || keys["d"] ? 1 : 0) - (keys["arrowleft"] || keys["a"] ? 1 : 0);
+document.addEventListener("click", (e) => { const b = e.target.closest(".btn"); if (b) activate(b); });
+
+// ---------------------------------------------------------------- state
+let mode = "title";
+let levelIndex = 0, level = LEVELS[0];
+let people = [], hazards = [], crates = [];
+const game = { heading: 0, speed: 0, time: 0 };
+
+function startLevel(i) {
+  levelIndex = i; level = LEVELS[i];
+  ({ people, hazards, crates } = buildLevel(level));
+  setAtmosphere(level);
+  Object.assign(game, {
+    heading: 0, speed: 0, maxSpeed: upValue("engine"), maxHull: upValue("hull"), hull: upValue("hull"), seats: upValue("seats"),
+    passengers: 0, coins: 0, saved: 0, heli: 0, tows: 0, time: 0, penalty: 0, lastHit: 0, shake: 0, firstPick: false,
+  });
+  boat.position.set(0, 0, 55); boat.rotation.y = 0;
+  seatModels.forEach((s) => (s.visible = false));
+  showUpgrades(save.up); showCamp(save.rescued);
+  updateHUD();
+}
+
+// ---------------------------------------------------------------- HUD
+let subTimer = null, toastTimer = null;
+function say(who, text, ms = 4500) {
+  const el = $("subtitle"); el.innerHTML = `<b>${who}:</b> ${text}`; el.style.display = "block";
+  clearTimeout(subTimer); subTimer = setTimeout(() => (el.style.display = "none"), ms);
+  try {
+    if (window.speechSynthesis && who === "Leela") { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); }
+  } catch (e) { /* no speech */ }
+}
+function toast(text, ms = 1800) {
+  const el = $("toast"); el.textContent = text; el.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (el.style.display = "none"), ms);
+}
+const remaining = () => people.filter((p) => p.state === "waiting").length;
+function updateHUD() {
+  const rem = remaining();
+  $("objective").textContent = game.passengers >= game.seats ? "Boat full: return to the green dock"
+    : rem === 0 && game.passengers > 0 ? "Bring everyone to the green dock" : `Rescue ${rem} more`;
+  $("chapterTag").textContent = `Chapter ${levelIndex + 1}: ${level.name}`;
+  $("coins").textContent = "🪙 " + (save.coins + game.coins);
+  const icons = $("seatIcons"); icons.innerHTML = "";
+  for (let i = 0; i < game.seats; i++) { const d = document.createElement("div"); d.className = "seat" + (i < game.passengers ? " full" : ""); icons.appendChild(d); }
+  const pct = (game.hull / game.maxHull) * 100;
+  $("hullfill").style.width = pct + "%";
+  $("hullfill").style.background = pct > 50 ? "var(--good)" : pct > 25 ? "#ffd166" : "var(--bad)";
+  $("hullnum").textContent = `${Math.round(game.hull)} / ${game.maxHull}`;
+}
+const mm = $("minimap").getContext("2d");
+function drawMinimap() {
+  const W = 170, s = 0.62, c = W / 2;
+  const toM = (x, z) => [c + (x - boat.position.x) * s, c + (z - boat.position.z) * s];
+  mm.clearRect(0, 0, W, W); mm.save(); mm.beginPath(); mm.arc(c, c, W / 2 - 2, 0, Math.PI * 2); mm.clip();
+  mm.fillStyle = "rgba(217,195,140,0.8)"; mm.fillRect(0, toM(0, 80)[1], W, W);
+  const [dx, dz] = toM(DOCK.x, DOCK.z); mm.fillStyle = "#3ddc84"; mm.beginPath(); mm.arc(dx, dz, 7, 0, 7); mm.fill();
+  mm.fillStyle = "rgba(60,40,25,0.9)";
+  for (const h of hazards) { const [x, z] = toM(h.x, h.z); mm.fillRect(x - 2, z - 2, 4, 4); }
+  for (const p of people) if (p.state === "waiting") {
+    const [x, z] = toM(p.x, p.z), f = isFinite(p.total) ? p.distress / p.total : 1;
+    mm.fillStyle = f < 0.25 ? "#ff3b3b" : f < 0.6 ? "#ffb020" : "#ffe066";
+    mm.beginPath(); mm.arc(x, z, f < 0.25 ? 6 : 5, 0, 7); mm.fill();
+  }
+  mm.translate(c, c); mm.rotate(-game.heading); mm.fillStyle = "#fff";
+  mm.beginPath(); mm.moveTo(0, -9); mm.lineTo(6, 7); mm.lineTo(-6, 7); mm.closePath(); mm.fill(); mm.restore();
+}
+
+// ---------------------------------------------------------------- screens and dwell-to-select buttons
+const screens = ["sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults"];
+function show(id) {
+  screens.forEach((s) => $(s).classList.toggle("show", s === id));
+  $("hud").style.display = (id === null || id === "sPause" || id === "sCount") ? "block" : "none";
+}
+function visibleButtons() {
+  return [...document.querySelectorAll(".screen.show .btn")].filter((b) => b.offsetParent !== null && !b.disabled);
+}
+
+const cursor = { x: innerWidth / 2, y: innerHeight / 2, target: null, t: 0 };
+function updateCursor(dt) {
+  const el = $("cursor"), btns = visibleButtons();
+  document.querySelectorAll(".btn").forEach((b) => { if (!btns.includes(b)) { b.querySelector(".fill").style.width = "0"; b.classList.remove("hot"); } });
+  if (!(settings.useHead && head.ready && btns.length)) { el.style.display = "none"; cursor.target = null; return; }
+  el.style.display = "block";
+  const tx = innerWidth / 2 + headSteer(false) * innerWidth * 0.46, ty = innerHeight / 2 + headPitch() * innerHeight * 0.46;
+  cursor.x += (tx - cursor.x) * Math.min(1, dt * 10); cursor.y += (ty - cursor.y) * Math.min(1, dt * 10);
+  let best = null, bd = 1e9;
+  for (const b of btns) { const r = b.getBoundingClientRect(); const d = Math.hypot(cursor.x - (r.left + r.width / 2), cursor.y - (r.top + r.height / 2)); if (d < bd) { bd = d; best = b; } }
+  const r = best.getBoundingClientRect();
+  const snap = head.face && bd < Math.max(r.width, r.height) * 0.75;   // magnetic snap to the nearest button
+  el.style.left = (snap ? r.left + r.width / 2 : cursor.x) + "px";
+  el.style.top = (snap ? r.top + r.height / 2 : cursor.y) + "px";
+  btns.forEach((b) => { if (b !== best || !snap) { b.classList.remove("hot"); b.querySelector(".fill").style.width = "0"; } });
+  if (!snap) { cursor.target = null; cursor.t = 0; return; }
+  if (cursor.target !== best) { cursor.target = best; cursor.t = 0; }
+  cursor.t += dt; best.classList.add("hot");
+  best.querySelector(".fill").style.width = Math.min(100, Math.max(0, cursor.t / settings.dwell) * 100) + "%";
+  if (cursor.t >= settings.dwell) { cursor.t = -0.8; activate(best); }
+}
+
+function activate(btn) {
+  const act = btn.dataset.act; if (!act || btn.disabled) return;
+  audio(); sfx.select();
+  if (act === "startHead") beginHead();
+  else if (act === "startKeys") { settings.useHead = false; openMenu(); }
+  else if (act === "continue") openChapter(Math.min(save.unlocked, LEVELS.length) - 1);
+  else if (act === "chapters") openChapters();
+  else if (act === "garage") openGarage();
+  else if (act === "back") openMenu();
+  else if (act.startsWith("ch:")) openChapter(+act.slice(3));
+  else if (act.startsWith("up:")) buy(act.slice(3));
+  else if (act === "skipStory") beginPlay();
+  else if (act === "resume") startCountdown();
+  else if (act === "recal") startCalib(() => show("sPause"));
+  else if (act === "sensDown") { settings.sens = Math.max(0.5, +(settings.sens - 0.1).toFixed(2)); refreshSettings(); }
+  else if (act === "sensUp") { settings.sens = Math.min(2.0, +(settings.sens + 0.1).toFixed(2)); refreshSettings(); }
+  else if (act === "calm") { settings.calm = !settings.calm; refreshSettings(); }
+  else if (act === "invert") { settings.invert = !settings.invert; refreshSettings(); }
+  else if (act === "quit") openMenu();
+  else if (act === "again") openChapter(levelIndex, true);
+  else if (act === "next") openChapter(Math.min(levelIndex + 1, LEVELS.length - 1));
+}
+function refreshSettings() {
+  $("sensLbl").textContent = `Sensitivity: ${Math.round(settings.sens * 100)}%`;
+  $("calmLbl").textContent = `Calm mode: ${settings.calm ? "ON" : "OFF"}`;
+  $("invLbl").textContent = `Invert: ${settings.invert ? "ON" : "OFF"}`;
+}
+
+// ---------------------------------------------------------------- menus
+function openMenu() {
+  mode = "menu";
+  $("menuCoins").textContent = `🪙 ${save.coins} coins · ${save.rescued} people rescued so far`;
+  $("continueLbl").textContent = `▶ Play Chapter ${Math.min(save.unlocked, LEVELS.length)}`;
+  showCamp(save.rescued); show("sMenu");
+}
+function openChapters() {
+  mode = "menu";
+  LEVELS.forEach((lv, i) => {
+    const b = $("ch" + i), locked = i >= save.unlocked;
+    b.disabled = locked;
+    b.querySelector(".lbl").innerHTML = `${i + 1}. ${lv.name}<br><small>${locked ? "🔒 Locked" : "★".repeat(save.stars[i]) + "☆".repeat(3 - save.stars[i])}</small>`;
+  });
+  show("sChapters");
+}
+function openGarage() { mode = "menu"; refreshGarage(); show("sGarage"); }
+function refreshGarage() {
+  $("garageCoins").textContent = `🪙 ${save.coins} coins`;
+  for (const part of Object.keys(UPGRADES)) {
+    const u = UPGRADES[part], lvl = save.up[part], max = lvl >= u.costs.length, b = $("up-" + part);
+    const next = max ? "MAX" : `${u.values[lvl + 1]}${u.unit} · 🪙 ${u.costs[lvl]}`;
+    b.querySelector(".lbl").innerHTML = `${u.name}: ${u.values[lvl]}${u.unit}<br><small>${max ? "Fully upgraded" : "Next: " + next}</small>`;
+    b.disabled = max || save.coins < u.costs[lvl];
+  }
+  showUpgrades(save.up);
+}
+function buy(part) {
+  const u = UPGRADES[part], lvl = save.up[part];
+  if (lvl >= u.costs.length || save.coins < u.costs[lvl]) return;
+  save.coins -= u.costs[lvl]; save.up[part]++; storeSave(); sfx.buy();
+  $("garageMsg").textContent = { engine: "Arjun: “More power! Hold on tight.”", hull: "Arjun: “Steel plates. Logs won't scare you now.”", seats: "Arjun: “Two more seats. Fewer trips!”" }[part];
+  refreshGarage();
+}
+
+// ---------------------------------------------------------------- camera start and calibration
+async function beginHead() {
+  mode = "loading"; show("sLoad");
+  const fb = setTimeout(() => { $("loadFallback").style.display = "flex"; }, 12000);
+  try { await startHead($("cam")); clearTimeout(fb); settings.useHead = true; startCalib(openMenu); }
+  catch (e) {
+    clearTimeout(fb); $("loadMsg").textContent = "Camera or head tracking could not start.";
+    $("loadHint").textContent = "Check the camera permission (icon in the address bar) and that no other app is using the camera. You can still play with the keyboard.";
+    $("loadFallback").style.display = "flex";
+  }
+}
+const cal = { step: 0, t: 0, sx: 0, sy: 0, n: 0, done: null };
+const CAL_TEXT = [
+  "Sit comfortably and look at the orange dot.",
+  "Now turn your head LEFT, only as far as is comfortable, and hold.",
+  "Now turn your head RIGHT, only as far as is comfortable, and hold.",
+  "Calibrated! Small movements are enough to steer.",
+];
+function startCalib(done) { mode = "calib"; Object.assign(cal, { step: 0, t: 0, sx: 0, sy: 0, n: 0, done }); show("sCalib"); }
+function updateCalib(dt) {
+  if (cal.step > 3) return;
+  if (!head.face) { $("calibText").textContent = "Looking for your face… face the camera and check the lighting."; return; }
+  $("calibText").textContent = CAL_TEXT[Math.min(cal.step, 3)];
+  if (cal.step === 0) {
+    cal.t += dt; cal.sx += head.x; cal.sy += head.y; cal.n++;
+    $("calibFill").style.width = (cal.t / 3) * 100 + "%";
+    if (cal.t >= 3) { calib.cx = cal.sx / cal.n; calib.cy = cal.sy / cal.n; Object.assign(cal, { step: 1, t: 0, sx: 0, n: 0 }); sfx.select(); }
+  } else if (cal.step <= 2) {
+    const d = head.x - calib.cx;
+    const ok = Math.abs(d) > 0.05 && (cal.step === 1 || Math.sign(d) !== Math.sign(calib.left - calib.cx));
+    if (ok) { cal.t += dt; cal.sx += head.x; cal.n++; } else cal.t = Math.max(0, cal.t - dt * 2);
+    $("calibFill").style.width = (cal.t / 1.2) * 100 + "%";
+    if (cal.t >= 1.2) {
+      const v = cal.sx / cal.n; if (cal.step === 1) calib.left = v; else calib.right = v;
+      Object.assign(cal, { step: cal.step + 1, t: 0, sx: 0, n: 0 }); sfx.select();
+      if (cal.step === 3) { $("calibText").textContent = CAL_TEXT[3]; $("calibFill").style.width = "100%"; cal.step = 4; setTimeout(() => cal.done && cal.done(), 1100); }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- story, play, pause, results
+let storyIdx = 0, storyT = 0;
+function openChapter(i, skipStory = false) {
+  startLevel(i);
+  if (skipStory) { beginPlay(); return; }
+  mode = "story"; storyIdx = 0; storyT = 0; $("storyText").textContent = level.story[0]; show("sStory");
+}
+function updateStory(dt) {
+  storyT += dt;
+  if (storyT > 3.8) { storyT = 0; storyIdx++; if (storyIdx >= level.story.length) beginPlay(); else $("storyText").textContent = level.story[storyIdx]; }
+}
+function beginPlay() {
+  mode = "play"; show(null);
+  setTimeout(() => say("Leela", level.intro, 5500), 500);
+}
+function pause(why) { if (mode !== "play") return; mode = "paused"; $("pauseWhy").textContent = why; refreshSettings(); show("sPause"); }
+let countT = 0;
+function startCountdown() { mode = "count"; countT = 3; show("sCount"); }
+
+function finish() {
+  mode = "results";
+  let stars = 1; if (game.heli === 0) stars++; if (game.heli === 0 && game.hull > game.maxHull / 2 && game.tows === 0) stars++;
+  const bonus = stars * 25; game.coins += bonus;
+  save.coins += game.coins; save.rescued += game.saved;
+  save.stars[levelIndex] = Math.max(save.stars[levelIndex], stars);
+  save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, levelIndex + 2));
+  storeSave();
+  $("resTitle").textContent = `Chapter ${levelIndex + 1} complete: ${game.heli === 0 ? "everyone is home!" : "everyone is safe."}`;
+  $("stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
+  $("resSaved").textContent = `Rescued by Mira: ${game.saved}   ·   Helicopter pick-ups: ${game.heli}`;
+  $("resCoins").textContent = `Coins earned: ${game.coins} (includes ${bonus} star bonus)`;
+  const tt = Math.round(game.time + game.penalty);
+  $("resTime").textContent = `Time: ${Math.floor(tt / 60)}:${String(tt % 60).padStart(2, "0")}`;
+  const last = levelIndex >= LEVELS.length - 1;
+  $("nextBtn").style.display = last ? "none" : "";
+  $("resEnd").textContent = last ? "You finished the demo! Appa is still out there: Chapters 4 to 6 are coming." : "";
+  sfx.dock(); show("sResults");
+}
+
+// ---------------------------------------------------------------- gameplay
+const fwd = new THREE.Vector3();
+function updatePlay(dt, t) {
+  game.time += dt;
+  if (settings.useHead && head.ready && !head.face && performance.now() - head.lastSeen > 1000) {
+    pause("Face not found. Rest your neck, then look back at the screen and hold your gaze on Resume."); return;
+  }
+  const steer = settings.useHead ? (head.face ? headSteer() : 0) : keySteer();
+
+  // speed: slow down automatically near a person you can pick up, or the dock
+  const nearPerson = people.some((p) => p.state === "waiting" && game.passengers < game.seats && Math.hypot(p.x - boat.position.x, p.z - boat.position.z) < 13);
+  const nearDock = game.passengers > 0 && boat.position.distanceTo(DOCK) < 16;
+  const target = nearPerson || nearDock ? 4.5 : game.maxSpeed;
+  game.speed += (target - game.speed) * Math.min(1, dt * 1.5);
+  game.heading -= steer * 1.5 * dt;
+  fwd.set(-Math.sin(game.heading), 0, -Math.cos(game.heading));
+  boat.position.addScaledVector(fwd, game.speed * dt);
+
+  // keep the boat in the play area
+  const bx = boat.position.x, bz = boat.position.z + 45, dist = Math.hypot(bx, bz);
+  if (dist > 135) { boat.position.x = bx * 135 / dist; boat.position.z = bz * 135 / dist - 45; toast("Too far out: turn back!"); }
+  if (boat.position.z > 74) boat.position.z = 74;
+  boat.rotation.y = game.heading;
+  boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.8 + 0.1;
+  boatVis.rotation.z = Math.sin(t * 1.7) * 0.05 + steer * 0.08; boatVis.rotation.x = Math.sin(t * 1.3) * 0.03;
+
+  // hazards
+  for (const h of hazards) {
+    h.m.position.y = (h.rock ? 0.6 : 0.3) + Math.sin(t * 1.5 + h.phase) * 0.15;
+    if (!h.rock) h.m.rotation.y += dt * 0.05;
+    const d = Math.hypot(h.x - boat.position.x, h.z - boat.position.z);
+    if (d >= h.r + 1.9) continue;
+    const nx = (boat.position.x - h.x) / (d || 1), nz = (boat.position.z - h.z) / (d || 1);
+    boat.position.x = h.x + nx * (h.r + 2.0); boat.position.z = h.z + nz * (h.r + 2.0);
+    if (game.time - game.lastHit < 0.8) continue;
+    game.lastHit = game.time; game.speed = 2; sfx.hit(); if (settings.shake) game.shake = 0.35;
+    if (!settings.calm) { game.hull = Math.max(0, game.hull - h.dmg); toast(`Hull −${h.dmg}`); }
+    if (game.hull <= 0) {
+      game.tows++; game.penalty += 30; game.hull = game.maxHull; boat.position.set(0, 0, 60); game.heading = 0; game.speed = 0;
+      say("Arjun", "Got you! I towed you back to the dock and patched the hull. Your passengers are fine.");
+    } else if (game.hull <= game.maxHull * 0.3) say("Leela", "Careful, Mira. Your hull is badly damaged.", 3000);
+    updateHUD();
+  }
+
+  // supply crates
+  for (const c of crates) if (!c.taken) {
+    c.m.rotation.y += dt; c.m.position.y = 0.6 + Math.sin(t * 2 + c.x) * 0.2;
+    if (Math.hypot(c.x - boat.position.x, c.z - boat.position.z) < 3.2) { c.taken = true; c.m.visible = false; game.coins += 5; sfx.coin(); toast("Supply crate +5"); updateHUD(); }
+  }
+
+  // stranded people
+  for (const p of people) {
+    if (p.state !== "waiting") continue;
+    p.g.position.y = Math.sin(t * 1.4 + p.x) * 0.18;
+    p.flag.rotation.y = Math.sin(t * 4 + p.z) * 0.4;
+    p.arm.rotation.z = Math.sin(t * 6 + p.x) * 0.6;   // waving
+    const d = Math.hypot(p.x - boat.position.x, p.z - boat.position.z);
+    if (isFinite(p.total)) {
+      if (!settings.calm) p.distress -= dt;
+      const f = Math.max(0, p.distress / p.total);
+      p.fill.scale.x = Math.max(0.001, f); p.fill.position.x = -1.25 * (1 - f);
+      p.fill.material.color.setHex(f < 0.25 ? 0xff3b3b : f < 0.6 ? 0xffb020 : 0xffd166);
+      p.bar.quaternion.copy(camera.quaternion);
+      if (f < 0.25) {
+        const s = 1 + Math.sin(t * 8) * 0.12; p.flag.scale.set(s, s, s);
+        if (!p.warned) { p.warned = true; say("Leela", "Someone is in serious trouble! Follow the flashing red dot on your map."); }
+      }
+      if (p.distress <= 0) { p.state = "heli"; p.g.visible = false; game.heli++; sfx.heli(); toast("A coast guard helicopter picked someone up"); updateHUD(); continue; }
+    }
+    // whistles in the fog: panned left/right by direction, quieter with distance
+    if (level.whistles) {
+      p.nextWhistle -= dt;
+      if (p.nextWhistle <= 0 && d < 140) {
+        p.nextWhistle = 2.5 + Math.random() * 1.5;
+        const ang = Math.atan2(p.x - boat.position.x, -(p.z - boat.position.z)) + game.heading;
+        sfx.whistle(Math.sin(ang), Math.max(0.02, 0.18 * (1 - d / 140)));
+      }
+    }
+    if (d < 6.8 && game.passengers < game.seats) {
+      p.board += dt;
+      const k = Math.min(1, p.board / settings.board); p.prog.scale.set(k, k, k);
+      if (p.board >= settings.board) {
+        p.state = "aboard"; p.g.visible = false; seatModels[game.passengers].visible = true; game.passengers++;
+        sfx.pick(); splash(new THREE.Vector3(p.x, 0, p.z), 0xbfe9ff);
+        if (!game.firstPick) { game.firstPick = true; say("Rescued villager", "Thank you! My neighbours are still out there!"); }
+        if (game.passengers >= game.seats) say("Leela", "Boat's full! Head for the green dock on the shore.");
+        updateHUD();
+      }
+    } else {
+      p.board = Math.max(0, p.board - dt * 2);
+      const k = Math.max(0.001, Math.min(1, p.board / settings.board)); p.prog.scale.set(k, k, k);
+    }
+  }
+
+  // dock: drop everyone off
+  dockRing.material.opacity = 0.3 + Math.sin(t * 3) * (game.passengers > 0 ? 0.2 : 0.05);
+  if (game.passengers > 0 && Math.hypot(DOCK.x - boat.position.x, DOCK.z - boat.position.z) < 8.5) {
+    const n = game.passengers; game.passengers = 0; game.saved += n; game.coins += n * 10;
+    seatModels.forEach((s) => (s.visible = false)); sfx.dock(); splash(DOCK.clone(), 0x3ddc84, 30);
+    toast(`${n} safe on shore! +${n * 10} coins`, 2400);
+    say("Paati", n > 1 ? `${n} more home! There is hot food for everyone.` : "Welcome home. Come and get warm.");
+    showCamp(save.rescued + game.saved); updateHUD();
+  }
+  if (remaining() === 0 && game.passengers === 0) { finish(); return; }
+}
+
+// ---------------------------------------------------------------- camera: follows the boat, never the head
+const camPos = new THREE.Vector3(0, 12, 72), camLook = new THREE.Vector3();
+function updateCamera(dt) {
+  fwd.set(-Math.sin(game.heading), 0, -Math.cos(game.heading));
+  const desired = boat.position.clone().addScaledVector(fwd, -15); desired.y = 9;
+  camPos.lerp(desired, Math.min(1, dt * 2.5));
+  camera.position.copy(camPos);
+  if (game.shake > 0) { game.shake -= dt; camera.position.x += (Math.random() - 0.5) * 0.6; camera.position.y += (Math.random() - 0.5) * 0.4; }
+  camLook.copy(boat.position).addScaledVector(fwd, 8); camLook.y = 1;
+  camera.lookAt(camLook);
+}
+
+// ---------------------------------------------------------------- main loop
+startLevel(0);
+let last = performance.now(), hudT = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; const t = now / 1000;
+  pollHead(now);
+  animateSea(t);
+  if (mode === "play") { updatePlay(dt, t); hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); } }
+  else if (mode === "calib") updateCalib(dt);
+  else if (mode === "story") updateStory(dt);
+  else if (mode === "count") {
+    countT -= dt; $("countdown").textContent = Math.max(1, Math.ceil(countT));
+    if (countT <= 0) { mode = "play"; show(null); }
+  } else if (mode !== "paused") {   // gentle idle drift behind menus
+    game.heading = Math.sin(t * 0.1) * 0.6; boat.rotation.y = game.heading;
+    boatVis.position.y = waveH(boat.position.x, boat.position.z, t) * 0.8 + 0.1;
+  }
+  updateSplashes(dt);
+  updateCamera(dt);
+  updateCursor(dt);
+  const dot = $("headDot");
+  const s = settings.useHead ? (head.face ? headSteer() : 0) : keySteer();
+  dot.classList.toggle("lost", settings.useHead && !head.face); dot.style.left = 50 + s * 45 + "%";
+  if (mode === "play" || mode === "paused" || mode === "count") drawMinimap();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

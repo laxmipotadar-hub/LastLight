@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Light: Mira's Rescue</title>
+<meta name="description" content="A 3D rescue game you play with head movement only. Built for Game for Good 2026, AccessQuest track.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<video id="cam" playsinline muted></video>
+<div id="cursor"></div>
+
+<!-- In-game HUD -->
+<div id="hud">
+  <div id="chapterTag">Chapter 1</div>
+  <div id="objective">Rescue 8 more</div>
+  <div id="coins">🪙 0</div>
+  <canvas id="minimap" width="170" height="170"></canvas>
+  <div id="toast"></div>
+  <div id="subtitle"></div>
+  <div id="seats"><div class="label">Seats</div><div id="seatIcons"></div></div>
+  <div id="headind"><div class="cap">head input</div><div class="track"></div><div class="dot" id="headDot"></div></div>
+  <div id="hullbox"><div class="label">Hull</div><div id="hullbar"><div id="hullfill"></div></div><div id="hullnum">100 / 100</div></div>
+</div>
+
+<!-- Title -->
+<div class="screen show" id="sTitle">
+  <h1>Last <span>Light</span></h1>
+  <div class="tag"><b>Mira's Rescue.</b> After the cyclone, Mira steers her rescue boat with nothing but her head. So do you.<br>A 3D game you can play without hands: just a webcam.</div>
+  <div class="row">
+    <button class="btn" data-act="startHead"><div class="fill"></div><span class="lbl">▶ Play with head tracking</span></button>
+    <button class="btn" data-act="startKeys"><div class="fill"></div><span class="lbl">⌨ Keyboard / mouse mode</span></button>
+  </div>
+  <div class="small">Head mode needs one click to allow the camera (browsers require it). After that, everything is hands-free: hold your gaze on a button to select it.<br>Keyboard mode: ← → or A / D to steer, P to pause, Enter to select.</div>
+</div>
+
+<!-- Loading -->
+<div class="screen" id="sLoad">
+  <div id="loadMsg">Starting camera and head tracking…</div>
+  <div class="small" id="loadHint">Allow camera access when the browser asks. Nothing is recorded or uploaded: tracking runs on your device.</div>
+  <div class="row" id="loadFallback" style="display:none"><button class="btn" data-act="startKeys"><div class="fill"></div><span class="lbl">Use keyboard instead</span></button></div>
+</div>
+
+<!-- Calibration -->
+<div class="screen" id="sCalib">
+  <h2>Arjun is tuning the rig to you</h2>
+  <div id="calibText">Sit comfortably and look at the dot.</div>
+  <div id="calibDot"></div>
+  <div id="calibBar"><div id="calibFill"></div></div>
+  <div class="small">Only turn as far as is comfortable. Small movements are enough.</div>
+</div>
+
+<!-- Main menu -->
+<div class="screen" id="sMenu">
+  <h1>Last <span>Light</span></h1>
+  <div class="coinsLine" id="menuCoins"></div>
+  <div class="row">
+    <button class="btn" data-act="continue"><div class="fill"></div><span class="lbl" id="continueLbl">▶ Play</span></button>
+    <button class="btn" data-act="chapters"><div class="fill"></div><span class="lbl">🗺 Chapters</span></button>
+    <button class="btn" data-act="garage"><div class="fill"></div><span class="lbl">🔧 Arjun's Garage</span></button>
+  </div>
+</div>
+
+<!-- Chapter select -->
+<div class="screen" id="sChapters">
+  <h2>Chapters</h2>
+  <div class="row">
+    <button class="btn" id="ch0" data-act="ch:0"><div class="fill"></div><span class="lbl">1</span></button>
+    <button class="btn" id="ch1" data-act="ch:1"><div class="fill"></div><span class="lbl">2</span></button>
+    <button class="btn" id="ch2" data-act="ch:2"><div class="fill"></div><span class="lbl">3</span></button>
+  </div>
+  <div class="row"><button class="btn" data-act="back"><div class="fill"></div><span class="lbl">← Back</span></button></div>
+</div>
+
+<!-- Garage -->
+<div class="screen" id="sGarage">
+  <h2>Arjun's Garage</h2>
+  <div class="coinsLine" id="garageCoins"></div>
+  <div class="row">
+    <button class="btn" id="up-engine" data-act="up:engine"><div class="fill"></div><span class="lbl">Engine</span></button>
+    <button class="btn" id="up-hull" data-act="up:hull"><div class="fill"></div><span class="lbl">Hull</span></button>
+    <button class="btn" id="up-seats" data-act="up:seats"><div class="fill"></div><span class="lbl">Seats</span></button>
+  </div>
+  <div id="garageMsg">Arjun: “Earn coins by rescuing people, and I'll upgrade the boat.”</div>
+  <div class="row"><button class="btn" data-act="back"><div class="fill"></div><span class="lbl">← Back</span></button></div>
+</div>
+
+<!-- Story -->
+<div class="screen" id="sStory">
+  <div id="storyText"></div>
+  <div class="row"><button class="btn" data-act="skipStory"><div class="fill"></div><span class="lbl">Skip ⏭</span></button></div>
+</div>
+
+<!-- Pause -->
+<div class="screen" id="sPause">
+  <h2>Paused</h2>
+  <div class="tag" id="pauseWhy">Rest your neck. Look back at the screen and hold your gaze on Resume.</div>
+  <div class="row">
+    <button class="btn" data-act="resume"><div class="fill"></div><span class="lbl">▶ Resume</span></button>
+    <button class="btn" data-act="recal"><div class="fill"></div><span class="lbl">🎯 Recalibrate</span></button>
+    <button class="btn" data-act="quit"><div class="fill"></div><span class="lbl">☰ Main menu</span></button>
+  </div>
+  <div class="row">
+    <button class="btn" data-act="sensDown"><div class="fill"></div><span class="lbl">Sensitivity −</span></button>
+    <button class="btn" data-act="sensUp"><div class="fill"></div><span class="lbl">Sensitivity +</span></button>
+    <button class="btn" data-act="calm"><div class="fill"></div><span class="lbl" id="calmLbl">Calm mode: OFF</span></button>
+    <button class="btn" data-act="invert"><div class="fill"></div><span class="lbl" id="invLbl">Invert: OFF</span></button>
+  </div>
+  <div class="settingRow" id="sensLbl">Sensitivity: 100%</div>
+</div>
+
+<!-- Resume countdown -->
+<div class="screen" id="sCount"><div id="countdown">3</div></div>
+
+<!-- Results -->
+<div class="screen" id="sResults">
+  <h2 id="resTitle">All safe!</h2>
+  <div id="stars">★☆☆</div>
+  <div class="stat" id="resSaved"></div>
+  <div class="stat" id="resCoins"></div>
+  <div class="stat" id="resTime"></div>
+  <div id="resEnd"></div>
+  <div class="row">
+    <button class="btn" id="nextBtn" data-act="next"><div class="fill"></div><span class="lbl">▶ Next chapter</span></button>
+    <button class="btn" data-act="garage"><div class="fill"></div><span class="lbl">🔧 Garage</span></button>
+    <button class="btn" data-act="again"><div class="fill"></div><span class="lbl">↻ Play again</span></button>
+    <button class="btn" data-act="back"><div class="fill"></div><span class="lbl">☰ Menu</span></button>
+  </div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
