@@ -91,6 +91,8 @@ Then open http://localhost:8000.
 ## Team
 
 - Laxmi Potadar ([@laxmipotadar-hub](https://github.com/laxmipotadar-hub))
+- Shristishri Sharma
+- G Tharun
 
 ## Credits
 
