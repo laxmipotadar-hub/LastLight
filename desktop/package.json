@@ -1,0 +1,13 @@
+{
+  "name": "lastlight",
+  "productName": "LastLight",
+  "version": "1.0.0",
+  "description": "Last Light: Mira's Rescue - a head-controlled 3D rescue game",
+  "main": "main.js",
+  "author": "Laxmi Potadar",
+  "license": "MIT",
+  "devDependencies": {
+    "@electron/packager": "^18.4.4",
+    "electron": "^33.4.11"
+  }
+}
