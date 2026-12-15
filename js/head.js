@@ -1,4 +1,10 @@
 // Webcam head tracking with MediaPipe Face Landmarker. Runs fully on-device.
+//
+// Controls (directions are fixed by the physics of the face, never by calibration order):
+//   turn or tilt your head LEFT / RIGHT  -> steer left / right
+//   bend your head DOWN (or lean in)     -> full speed
+//   open your MOUTH                      -> brake / stop
+// Calibration only measures how far each player can comfortably move.
 import { settings } from "./config.js";
 
 const MP_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
@@ -18,11 +24,16 @@ class OneEuro {
   }
 }
 
-export const head = { x: 0, y: 0, face: false, lastSeen: 0, ready: false };
-// Calibration values (normalised nose offsets). Defaults are replaced by the calibration screen.
-export const calib = { cx: 0, cy: 0, left: 0.18, right: -0.18, yRange: 0.07 };
+// yaw: nose offset between the cheeks (+ = turned to the player's LEFT, because the camera image is not mirrored)
+// roll: angle of the eye line (+ = tilted to the player's LEFT)
+export const head = { yaw: 0, pitch: 0, roll: 0, mouth: 0, size: 0, face: false, lastSeen: 0, ready: false };
+export const calib = {
+  yaw0: 0, pitch0: 0, roll0: 0, mouth0: 0.02, size0: 0.3,
+  rangeL: 0.6, rangeR: 0.6,          // comfortable steering range (steer-signal units)
+  mouthOpen: 0.09, pitchDown: 0.06, // thresholds measured in calibration (relative to neutral)
+};
 
-const fx = new OneEuro(), fy = new OneEuro();
+const f = { yaw: new OneEuro(), pitch: new OneEuro(), roll: new OneEuro(), mouth: new OneEuro(2, 4), size: new OneEuro(0.8, 2) };
 let landmarker = null, lastVideoTime = -1, video = null;
 
 export async function startHead(videoEl) {
@@ -37,37 +48,54 @@ export async function startHead(videoEl) {
   head.ready = true;
 }
 
-// Call once per frame. Head yaw/pitch are estimated from where the nose sits
-// between the face edges (left/right) and between forehead and chin (up/down).
 export function pollHead(nowMs) {
   if (!landmarker || !video || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
   let res; try { res = landmarker.detectForVideo(video, nowMs); } catch (e) { return; }
   const lm = res && res.faceLandmarks && res.faceLandmarks[0];
+  const t = nowMs / 1000;
   if (lm) {
     const nose = lm[1], L = lm[234], R = lm[454], T = lm[10], B = lm[152];
+    const eyeR = lm[33], eyeL = lm[263], lipU = lm[13], lipD = lm[14];
     const w = Math.hypot(R.x - L.x, R.y - L.y) || 1e-3, h = Math.hypot(B.x - T.x, B.y - T.y) || 1e-3;
-    const ox = (nose.x - (L.x + R.x) / 2) / w, oy = (nose.y - (T.y + B.y) / 2) / h;
-    head.x = fx.filter(ox, nowMs / 1000); head.y = fy.filter(oy, nowMs / 1000);
+    head.yaw = f.yaw.filter((nose.x - (L.x + R.x) / 2) / w, t);
+    head.pitch = f.pitch.filter((nose.y - (T.y + B.y) / 2) / h, t);
+    head.roll = f.roll.filter(Math.atan2(eyeL.y - eyeR.y, eyeL.x - eyeR.x), t);
+    head.mouth = f.mouth.filter(Math.hypot(lipD.x - lipU.x, lipD.y - lipU.y) / h, t);
+    head.size = f.size.filter(w, t);
     head.face = true; head.lastSeen = nowMs;
   } else if (nowMs - head.lastSeen > 350) head.face = false;
+}
+
+// Raw steering signal: negative = player turning or tilting LEFT, positive = RIGHT.
+export function steerSignal() {
+  const yaw = -(head.yaw - calib.yaw0) / 0.2;
+  const roll = -(head.roll - calib.roll0) / 0.3;
+  return Math.abs(roll) > Math.abs(yaw) ? roll + yaw * 0.3 : yaw + roll * 0.3;
 }
 
 function shape(n, curve) {
   n = Math.max(-1, Math.min(1, n * settings.sens));
   const dz = settings.dead; if (Math.abs(n) < dz) return 0;
   n = Math.sign(n) * (Math.abs(n) - dz) / (1 - dz);
-  return curve ? Math.sign(n) * n * n : n;   // squared curve: fine control near centre
+  return curve ? Math.sign(n) * Math.pow(Math.abs(n), 1.6) : n;
 }
 
-// -1 (left) .. +1 (right), scaled to the player's calibrated range.
+// -1 (left) .. +1 (right), scaled to the player's comfortable range.
 export function headSteer(curve = true) {
-  const v = head.x - calib.cx, toR = calib.right - calib.cx, toL = calib.left - calib.cx;
-  let n = (Math.sign(v) === Math.sign(toR)) ? v / toR : -(v / toL);
-  if (!isFinite(n)) n = 0;
-  n = shape(n, curve);
+  const s = steerSignal();
+  const n = shape(s < 0 ? s / calib.rangeL : s / calib.rangeR, curve);
   return settings.invert ? -n : n;
 }
 
 // -1 (up) .. +1 (down), used for the menu cursor.
-export function headPitch() { return shape((head.y - calib.cy) / calib.yRange, false); }
+export function headPitch() { return shape((head.pitch - calib.pitch0) / 0.07, false); }
+
+// Speed control: -1 = brake (mouth open), 0 = cruise, up to +1 = full speed (head bent down or leaning in).
+export function headSpeed() {
+  if (head.mouth - calib.mouth0 > calib.mouthOpen) return -1;
+  const pd = Math.abs(calib.pitchDown) < 0.025 ? 0.06 : calib.pitchDown;   // signed: measured in calibration
+  const down = (head.pitch - calib.pitch0) / pd;
+  const lean = (head.size / Math.max(1e-3, calib.size0) - 1) / 0.18;
+  return Math.max(0, Math.min(1, Math.max(down, lean)));
+}

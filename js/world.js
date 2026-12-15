@@ -27,7 +27,7 @@ export const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xa8a29a, 0.005);
 export const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 1600);
 
-const hemi = new THREE.HemisphereLight(0x7f8cc0, 0x1a1820, 0.5); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0x9aa8d8, 0x3a3430, 1.0); scene.add(hemi);
 const sunLight = new THREE.DirectionalLight(0xffe2c0, 2.2);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);

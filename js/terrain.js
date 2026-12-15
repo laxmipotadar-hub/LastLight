@@ -91,8 +91,8 @@ export function makeTerrainMesh() {
   const geo = new THREE.PlaneGeometry(MAP.x1 - MAP.x0, MAP.z1 - MAP.z0, NX - 1, NZ - 1);
   geo.rotateX(-Math.PI / 2); geo.translate((MAP.x0 + MAP.x1) / 2, 0, (MAP.z0 + MAP.z1) / 2);
   const pos = geo.attributes.position, col = new Float32Array(pos.count * 3);
-  const sand = new THREE.Color(0xb59a62), grass = new THREE.Color(0x3f6a2c), grass2 = new THREE.Color(0x5a7d33),
-    rock = new THREE.Color(0x67625b), rock2 = new THREE.Color(0x4d4a46), snow = new THREE.Color(0xe9eef3), mud = new THREE.Color(0x3b3428), c = new THREE.Color();
+  const sand = new THREE.Color(0xcdb27a), grass = new THREE.Color(0x4f8a36), grass2 = new THREE.Color(0x6e9a40),
+    rock = new THREE.Color(0x857f76), rock2 = new THREE.Color(0x6a6660), snow = new THREE.Color(0xe9eef3), mud = new THREE.Color(0x3b3428), c = new THREE.Color();
   for (let k = 0; k < pos.count; k++) {
     const x = pos.getX(k), z = pos.getZ(k), h = groundH(x, z); pos.setY(k, h);
     const slope = Math.hypot(groundH(x + 3, z) - groundH(x - 3, z), groundH(x, z + 3) - groundH(x, z - 3)) / 6;

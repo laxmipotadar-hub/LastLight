@@ -1,7 +1,7 @@
 // Game flow, gameplay, HUD and hands-free menus.
 import { settings, LEVELS, UPGRADES, save, storeSave, upValue } from "./config.js";
 import { audio, tone, sfx } from "./audio.js";
-import { head, calib, startHead, pollHead, headSteer, headPitch } from "./head.js";
+import { head, calib, startHead, pollHead, headSteer, headPitch, headSpeed, steerSignal } from "./head.js";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld,
@@ -18,6 +18,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => { keys[e.key.toLowerCase()] = false; });
 const keySteer = () => (keys["arrowright"] || keys["d"] ? 1 : 0) - (keys["arrowleft"] || keys["a"] ? 1 : 0);
+const keySpeed = () => (keys["arrowdown"] || keys["s"] || keys[" "] ? -1 : keys["arrowup"] || keys["w"] ? 1 : 0);
 document.addEventListener("click", (e) => { const b = e.target.closest(".btn"); if (b) activate(b); });
 
 // ---------------------------------------------------------------- state
@@ -195,32 +196,42 @@ async function beginHead() {
     $("loadFallback").style.display = "flex";
   }
 }
-const cal = { step: 0, t: 0, sx: 0, sy: 0, n: 0, done: null };
+const cal = { step: 0, t: 0, wait: 0, acc: {}, n: 0, done: null };
 const CAL_TEXT = [
   "Sit comfortably and look at the orange dot.",
-  "Now turn your head LEFT, only as far as is comfortable, and hold.",
-  "Now turn your head RIGHT, only as far as is comfortable, and hold.",
-  "Calibrated! Small movements are enough to steer.",
+  "Turn or tilt your head LEFT, only as far as is comfortable, and hold.",
+  "Now turn or tilt your head RIGHT, only as far as is comfortable, and hold.",
+  "Open your mouth wide and hold. That's your BRAKE.",
+  "Now bend your head DOWN a little and hold. That's FULL SPEED.",
+  "Calibrated! Turn or tilt to steer, bend down to go fast, open your mouth to stop.",
 ];
-function startCalib(done) { mode = "calib"; Object.assign(cal, { step: 0, t: 0, sx: 0, sy: 0, n: 0, done }); show("sCalib"); }
+const HOLD = [3, 1, 1, 0.8, 0.8];
+function startCalib(done) { mode = "calib"; Object.assign(cal, { step: 0, t: 0, wait: 0, acc: {}, n: 0, done }); show("sCalib"); }
+function calNext() { Object.assign(cal, { step: cal.step + 1, t: 0, wait: 0, acc: {}, n: 0 }); sfx.select(); }
 function updateCalib(dt) {
-  if (cal.step > 3) return;
+  if (cal.step > 4) return;
   if (!head.face) { $("calibText").textContent = "Looking for your face… face the camera and check the lighting."; return; }
-  $("calibText").textContent = CAL_TEXT[Math.min(cal.step, 3)];
-  if (cal.step === 0) {
-    cal.t += dt; cal.sx += head.x; cal.sy += head.y; cal.n++;
-    $("calibFill").style.width = (cal.t / 3) * 100 + "%";
-    if (cal.t >= 3) { calib.cx = cal.sx / cal.n; calib.cy = cal.sy / cal.n; Object.assign(cal, { step: 1, t: 0, sx: 0, n: 0 }); sfx.select(); }
-  } else if (cal.step <= 2) {
-    const d = head.x - calib.cx;
-    const ok = Math.abs(d) > 0.05 && (cal.step === 1 || Math.sign(d) !== Math.sign(calib.left - calib.cx));
-    if (ok) { cal.t += dt; cal.sx += head.x; cal.n++; } else cal.t = Math.max(0, cal.t - dt * 2);
-    $("calibFill").style.width = (cal.t / 1.2) * 100 + "%";
-    if (cal.t >= 1.2) {
-      const v = cal.sx / cal.n; if (cal.step === 1) calib.left = v; else calib.right = v;
-      Object.assign(cal, { step: cal.step + 1, t: 0, sx: 0, n: 0 }); sfx.select();
-      if (cal.step === 3) { $("calibText").textContent = CAL_TEXT[3]; $("calibFill").style.width = "100%"; cal.step = 4; setTimeout(() => cal.done && cal.done(), 1100); }
-    }
+  $("calibText").textContent = CAL_TEXT[cal.step] + (cal.step >= 3 && cal.wait > 6 ? "  (or wait, it will skip)" : "");
+  cal.wait += dt;
+  const a = cal.acc, add = (k, v) => (a[k] = (a[k] || 0) + v);
+  let ok = false;
+  if (cal.step === 0) { ok = true; add("yaw", head.yaw); add("pitch", head.pitch); add("roll", head.roll); add("mouth", head.mouth); add("size", head.size); }
+  else if (cal.step === 1) { const sg = steerSignal(); ok = sg < -0.22; if (ok) add("s", sg); }
+  else if (cal.step === 2) { const sg = steerSignal(); ok = sg > 0.22; if (ok) add("s", sg); }
+  else if (cal.step === 3) { const d = head.mouth - calib.mouth0; ok = d > 0.04; if (ok) add("d", d); }
+  else if (cal.step === 4) { const d = head.pitch - calib.pitch0; ok = Math.abs(d) > 0.03 && Math.abs(steerSignal()) < 0.5; if (ok) add("d", d); }
+  if (ok) { cal.t += dt; cal.n++; } else cal.t = Math.max(0, cal.t - dt * 2);
+  $("calibFill").style.width = Math.min(100, (cal.t / HOLD[cal.step]) * 100) + "%";
+  const skip = cal.step >= 3 && cal.wait > 9;   // brake / boost steps are optional
+  if (cal.t >= HOLD[cal.step] || skip) {
+    const n = Math.max(1, cal.n);
+    if (cal.step === 0) Object.assign(calib, { yaw0: a.yaw / n, pitch0: a.pitch / n, roll0: a.roll / n, mouth0: a.mouth / n, size0: a.size / n });
+    else if (cal.step === 1) calib.rangeL = Math.max(0.3, -a.s / n * 0.85);
+    else if (cal.step === 2) calib.rangeR = Math.max(0.3, a.s / n * 0.85);
+    else if (cal.step === 3 && !skip) calib.mouthOpen = Math.max(0.03, (a.d / n) * 0.5);
+    else if (cal.step === 4 && !skip) calib.pitchDown = (a.d / n) * 0.8;
+    calNext();
+    if (cal.step === 5) { $("calibText").textContent = CAL_TEXT[5]; $("calibFill").style.width = "100%"; cal.step = 6; setTimeout(() => cal.done && cal.done(), 1800); }
   }
 }
 
@@ -276,8 +287,13 @@ function updatePlay(dt, t) {
   // speed: slow down automatically near a person you can pick up, or the dock
   const nearPerson = people.some((p) => p.state === "waiting" && game.passengers < game.seats && Math.hypot(p.x - boat.position.x, p.z - boat.position.z) < 13);
   const nearDock = game.passengers > 0 && DOCKS.some((d) => Math.hypot(d.x - boat.position.x, d.z - boat.position.z) < 16);
-  const target = nearPerson || nearDock ? 4.5 : game.maxSpeed;
-  game.speed += (target - game.speed) * Math.min(1, dt * 1.5);
+  // speed: bend down = full speed, open mouth = brake, otherwise cruise
+  const sp = settings.useHead ? (head.face ? headSpeed() : 0) : keySpeed();
+  const cruise = game.maxSpeed * 0.55;
+  let target = sp < 0 ? 0 : cruise + (game.maxSpeed - cruise) * sp;
+  if ((nearPerson || nearDock) && sp >= 0) target = Math.min(target, 4.5);
+  game.speed += (target - game.speed) * Math.min(1, dt * (sp < 0 ? 3 : 1.5));
+  game.throttle = sp;
   // steering assist: a gentle nudge away from the river banks (head control is never precise)
   let assist = 0;
   {
@@ -433,6 +449,10 @@ function frame(now) {
   const dot = $("headDot");
   const s = settings.useHead ? (head.face ? headSteer() : 0) : keySteer();
   dot.classList.toggle("lost", settings.useHead && !head.face); dot.style.left = 50 + s * 45 + "%";
+  if (mode === "play") {
+    const th = game.throttle || 0, lbl = th < 0 ? "STOP" : th > 0.15 ? "FAST" : "CRUISE";
+    if ($("speedLbl").textContent !== lbl) { $("speedLbl").textContent = lbl; $("speedLbl").className = "spd " + lbl.toLowerCase(); }
+  }
   if (mode === "play" || mode === "paused" || mode === "count") drawMinimap();
   renderWorld(dt);
   requestAnimationFrame(frame);

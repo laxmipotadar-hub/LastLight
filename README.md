@@ -27,15 +27,15 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 
 1. Open the game link in Chrome or Edge on a laptop with a webcam.
 2. Click **Play with head tracking** and allow the camera. This is the only click; browsers require it.
-3. **Calibrate** (about 10 seconds): look at the dot, turn your head left as far as is comfortable, then right.
-4. **Steer the boat by turning your head.** The boat moves forward on its own.
+3. **Calibrate** (about 20 seconds): look at the dot, turn or tilt left, then right, then open your mouth (brake) and bend your head down (full speed). The last two steps skip themselves if a player can't do them.
+4. **Steer by turning or tilting your head** left or right. **Bend your head down to go fast, open your mouth to stop.** Otherwise the boat cruises forward on its own.
 5. Drive into the white ring around a stranded person and stay there while the green circle fills to bring them aboard.
 6. The boat holds **4 people**. Bring them to the **green dock** on the shore.
 7. Rescue everyone before their distress bars run out. Avoid logs and rocks, which damage your hull.
 
 **Menus are hands-free:** a head-controlled cursor snaps to the nearest button; hold your gaze on a button to select it.
 
-**Keyboard mode:** ← → or A / D to steer, P to pause, Enter to select.
+**Keyboard mode:** ← → or A / D to steer, ↑ for full speed, ↓ or Space to stop, P to pause, Enter to select.
 
 ## Accessibility features
 
