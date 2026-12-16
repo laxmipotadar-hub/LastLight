@@ -1,149 +1,221 @@
-# Last Light: Mira's Rescue
+# 🌊 Last Light: Mira's Rescue
 
-**After the cyclone, Mira steers her rescue boat with nothing but her head. So do you.**
+### A 3D cyclone-rescue game you play with only your head.
 
-A 3D rescue game that you can play **without hands**: a webcam tracks your head movement, and that is the only controller you need. Built for **Game for Good 2026, Track 1 (PS02: AccessQuest, Gaming Without Barriers)**.
+After a cyclone, Mira has lost both hands. She steers a rescue boat through her flooded valley with head movements alone, and so do you. All you need is a webcam.
 
-▶ **Play in your browser:** https://laxmipotadar-hub.github.io/LastLight/
+**Game for Good 2026 · Track 1 · PS02: AccessQuest, Gaming Without Barriers**
+Built for Intel AI PCs with **OpenVINO**, and playable in any modern browser.
 
-## The story
+<p>
+  <a href="https://laxmipotadar-hub.github.io/LastLight/"><b>▶ Play in your browser</b></a> ·
+  <a href="#-intel-ai-pc-mode">⚡ Intel AI PC mode</a> ·
+  <a href="#-what-players-learn">🎓 What players learn</a> ·
+  <a href="#-how-to-play">🎮 How to play</a>
+</p>
 
-A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his boat out to help stranded fishermen and doesn't come back. Mira loses her hands when her house collapses, and the rescue teams are overwhelmed. Her friend Arjun builds her a head-controlled steering rig, and Mira sets out to bring her neighbours home.
+![Three.js](https://img.shields.io/badge/Three.js-r160-black)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-Face%20Landmarker-0F9D58)
+![OpenVINO](https://img.shields.io/badge/Intel-OpenVINO-0071C5)
+![No build step](https://img.shields.io/badge/build-none-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-## Features
+---
 
-- **Opening cinematic** (about 2 minutes, skippable, played in the game engine): the village at dusk, Mira's goodbye to her father on the pier, the cyclone, Appa leaving to rescue fishermen, the flood, Mira's house collapsing, her plea at the relief camp, Arjun building the head-controlled boat, Captain Leela on the radio, and the launch. 3D characters with faces, blinking eyes and talking mouths, illustrated portraits beside every line, subtitles, and voiced dialogue (browser text-to-speech). Replay it any time from the main menu.
+## 💡 Why we built it
 
-- **A big river valley**: about 1 km of terraced mountains, pine forests and villages with lit windows, cut by winding rivers and lakes you navigate by boat
-- **3 chapters at dusk and night**: First Waters (tutorial), The Debris Field (storm, rain, lightning), and Fog Bank (navigate by sound)
-- **Real waves** that the boat, survivors and debris ride, with foam on the crests
-- **Two drop-off points**: the shore camp and a floating aid raft on the central lake
-- **Steering assist** that gently keeps the boat off the river banks, so imprecise head movement never gets you stuck
-- **Rescue loop**: pick up stranded people, manage 4 seats, ferry them to the dock before their distress bars run out
-- **Hazards**: floating logs and rocks damage your hull; if it breaks, Arjun tows you home
-- **Arjun's Garage**: spend rescue coins on Engine, Hull and Seats upgrades that change how the boat plays and how it looks
-- **Stars, coins and progress** saved in the browser; the relief camp on the shore grows as you rescue more people
-- **Story** told through chapter intros, radio hints from Captain Leela and lines from rescued villagers
+**1.3 billion people**, about 1 in 6 of us, live with a significant disability (WHO). Most games still assume you have two working hands.
 
-## 🎓 What players learn, by playing
+Last Light asks a simple question: **what if your head was the whole controller?** Every part of the game, menus included, works without hands after one click to allow the camera. Along the way, players learn real cyclone-safety lessons by living through them.
 
-Each chapter turns one real cyclone-safety rule into gameplay. After the chapter, a short screen says what just happened to the player and names the real rule and its source.
+---
 
-- **Chapter 1, storm surge:** floodwater climbs the walls of the houses, and the homes nearest the coast go under first. Players who rescue those first save everyone.
-- **Chapter 2, the eye of the storm:** the storm suddenly goes calm and two villagers climb down off their roofs. Then the wind returns from the opposite side, pushes the boat, and those villagers are suddenly in danger.
-- **Chapter 3, rumours:** two calls arrive, an official report (!) and an unknown caller (?). The rumour leads to nobody and costs time; the official report leads to a real survivor.
-- **Chapter 4, The Last Light:** Mira crosses the dark valley to Appa, marked on the map because someone saw his flashing torch. He stayed with his boat and signalled, and that is how he was found.
-- **Ending:** Odisha 1999 vs Cyclone Phailin 2013: early warning and evacuation cut deaths from over 10,000 to fewer than 100.
+## 📖 The story
 
-Sources: Government of Odisha, WHO, IMD, NDMA, Northern Territory Emergency Service, World Bank.
+A cyclone hits the fishing village of Sagarpur. Mira's father, **Appa**, takes his boat out to save stranded fishermen and doesn't come back. Mira loses her hands when her house collapses. The rescue teams are overwhelmed.
 
-## ⚡ Intel AI PC mode (OpenVINO on the NPU, Arc GPU, Core Ultra CPU)
+Her friend **Arjun** builds her a head-controlled steering rig, and Captain **Leela** guides her over the radio. Mira sets out to bring her neighbours home, and, in the last chapter, to find her father by the light of his torch.
 
-On an Intel Core Ultra laptop, Last Light uses all three engines of the chip:
-- **NPU (Intel AI Boost)** runs five Intel vision models on every webcam frame:
-  - head pose to steer
-  - landmarks for the mouth brake
-  - **eye gaze to aim the searchlight and spot survivors**
-  - **emotion so a smile calms a frightened survivor**
-- The NPU also runs a small LLM through **OpenVINO GenAI** that writes Leela's radio lines live.
-- **Intel Arc GPU** renders the 3D storm.
-- **CPU** runs the game.
+| Chapter | Setting | What happens |
+|---|---|---|
+| **1. First Waters** | Dusk, rising flood | Learn the controls while floodwater climbs the walls of the houses |
+| **2. The Debris Field** | Night storm, rain and lightning | Dodge wreckage, survive the eye of the storm |
+| **3. Fog Bank** | Thick fog | Steer by sound, and choose between an official report and a rumour |
+| **4. The Last Light** | Clear night | Cross the dark valley to rescue Appa (always unlocked) |
 
-An "AI PC check" screen, a live silicon HUD, the results screen and `intel\benchmark.bat` show the real devices and numbers.
+---
 
-Double-click `intel\run_intel.bat`, then choose **⚡ Intel AI PC mode**. Setup, proof checklist and demo script: [intel/README_INTEL.md](intel/README_INTEL.md)
+## 🎓 What players learn
 
-## How to play
+Each chapter turns one real cyclone-safety rule into **gameplay**, so players learn it by living through it, not by reading a pop-up. After each chapter, a short screen says what just happened to the player and names the real rule and its source.
 
-1. Open the game link in Chrome or Edge on a laptop with a webcam.
-2. Click **Play with head tracking** and allow the camera. This is the only click; browsers require it.
-3. **Calibrate** (about 20 seconds): look at the dot, turn or tilt left, then right, then open your mouth (brake) and bend your head down (full speed). The last two steps skip themselves if a player can't do them.
-4. **Steer by turning or tilting your head** left or right. **Bend your head down to go fast, open your mouth to stop.** Otherwise the boat cruises forward on its own.
-5. Drive into the white ring around a stranded person and stay there while the green circle fills to bring them aboard.
-6. The boat holds **4 people**. Bring them to the **green dock** on the shore.
-7. Rescue everyone before their distress bars run out. Avoid logs and rocks, which damage your hull.
+| Chapter | What happens in the game | The real-world lesson |
+|---|---|---|
+| **1** | Floodwater climbs the walls, and the houses nearest the coast go under first. Reach them in time, or a helicopter has to take that family. | **Storm surge**, the sea pushed inland, is the deadliest part of a cyclone. Evacuate low ground near the coast first. |
+| **2** | The storm suddenly goes calm. A villager shouts "It's over!" and two people climb down off their roofs. Then the wind returns from the opposite side, pushes the boat, and those villagers are in danger. | The calm **eye of the storm** is a trap: the wind comes back from the other direction. Never leave shelter during the calm. |
+| **3** | Two calls arrive: an official report (**!**) and an unknown caller (**?**). The rumour leads to nobody and costs 15 seconds. The official report leads to a real survivor. | In a disaster, **trust official sources** (IMD, NDMA, radio, TV), not rumours. |
+| **4** | Appa is found because he stayed with his boat and kept flashing his torch, and someone saw it. | If you are stranded, **stay put and signal**. Never wade or swim through floodwater. |
 
-**Menus are hands-free:** a head-controlled cursor snaps to the nearest button; hold your gaze on a button to select it.
+The ending compares two real cyclones on the same coast. In **Odisha, 1999**, a super cyclone killed more than 10,000 people. In **2013, Cyclone Phailin**, almost as strong, early warnings and the evacuation of close to 1 million people kept deaths below 100.
 
-**Keyboard mode:** ← → or A / D to steer, ↑ for full speed, ↓ or Space to stop, P to pause, Enter to select.
+There is also a second lesson: players finish the whole game **without using their hands**, just like Mira. That is a small taste of why games, apps and buildings should be designed for everyone.
 
-## Accessibility features
+*Sources: Government of Odisha, WHO, India Meteorological Department (IMD), National Disaster Management Authority (NDMA), Northern Territory Emergency Service, World Bank.*
 
-- **Fully playable with head movement only** after the one camera-permission click
-- **Calibration to each player's own comfortable range**: small movements are enough
+---
+
+## 🎮 How to play
+
+1. Open the game in **Chrome or Edge** on a laptop with a webcam.
+2. Click **Play with head tracking** and allow the camera. This is the only click you need.
+3. **Calibrate** (about 20 seconds): look at the dot, turn left, turn right, open your mouth, then bend your head down. The game learns *your* range of movement and *your* left and right, so small movements are enough.
+
+| Action | Head control | Keyboard |
+|---|---|---|
+| Steer | Turn or tilt your head left or right | ← → or A / D |
+| Go fast | Bend your head down | ↑ |
+| Stop | Open your mouth | ↓ or Space |
+| Menus | Tilt to jump between buttons, open your mouth to select | Arrow keys + Enter |
+| Pause | Look away from the camera | P or Esc |
+
+**The rescue:** drive into the white ring around a stranded person and stay there while the green circle fills. The boat holds 4 people. Bring them to the **green dock** before their distress bars run out, and avoid logs and rocks.
+
+---
+
+## ♿ Accessibility
+
+- **Playable with head movement only**, including every menu and the Settings screen
+- **Calibration** to each player's comfortable range, and their own left and right, so a small movement is enough
+- **Button-to-button menu cursor**: a head tilt jumps to the next button, so the cursor never drifts onto something by accident
+- **Mouth-open to select**, with a lock that needs the mouth to close between choices, so one long open mouth can't click through several screens. A hold-still option is available.
 - **One Euro smoothing filter and dead zone** for steady control, including for players with tremors
-- **Dwell-to-select menus** with snapping, so no precise aiming is needed
-- **Auto-pause when your face leaves the camera**, then a hands-free pause menu and a 3-second resume countdown
+- **No game over**: if the hull breaks, Arjun tows Mira home and patches the boat
 - **Calm mode**: no distress timers and no hull damage
-- **Adjustable sensitivity** and **invert steering** in the pause menu
-- **No game over**: if the hull breaks, Arjun tows you back and you keep your passengers
-- **Large, high-contrast UI**, subtitles for every line, and spoken radio hints (text to speech)
-- **Fixed third-person camera** that does not turn with your head, which avoids motion sickness
-- **Privacy**: head tracking runs entirely on your device; no video is recorded or uploaded
+- **Settings** for sensitivity, invert direction, keyboard mode, quality, volume, voices and screen shake, all saved
+- **Auto-pause** when your face leaves the camera, and a countdown before resuming
+- **Subtitles for every line**, spoken radio messages, large high-contrast UI, and a fixed camera that doesn't turn with your head (less motion sickness)
+- **3D sound**: survivors' whistles are panned left and right, so you can find them by ear in the fog
+- **Private**: webcam video is processed on your device and never uploaded
 
-## Tech
+---
 
-- **Three.js** for the 3D world, with high-end real-time graphics:
-  - **procedural terrain**: a heightmap built from layered noise, carved by a river network, terraced like voxel mountains and coloured by height and slope
-  - **GPU-displaced water waves** (custom shader on a physically based material): depth-based colour (turquoise shallows, deep blue channels) read from a terrain depth texture, animated foam lines along every shore, foamy wave crests, and two scrolling ripple layers
-  - a **physically based sky** with a sun position per chapter, used as an environment map for reflections
-  - **post-processing**: bloom for beacons, lanterns and fires, ACES filmic tone mapping, a vignette and a red damage flash
-  - **weather**: rain in every chapter, rare lightning strikes with a visible bolt and thunder that arrives after a delay based on distance, and dense fog with a boat searchlight in Fog Bank
-  - **storm damage** along the riverbanks: snapped and uprooted trees, wrecked and leaning houses, collapsed roofs and rubble (about 150 wrecks merged into a single mesh for speed)
-  - **particles**: foam wake, bow spray and rescue splashes
-  - a detailed boat (curved hull, glass windshield, railings, outboard motor), a flooded village, a lighthouse with a sweeping beam, and a relief camp with campfires
-  - **soft shadows** and an **automatic quality fallback** to a lighter renderer on slow laptops (or add `?quality=low` to the URL)
-- **MediaPipe Face Landmarker** (in the browser, via WebAssembly) for real-time head tracking from face landmarks
-- **Web Audio API** for all sound, synthesised in code with no audio files: engine that revs with speed, river ambience and swell, rain and wind, thunder, waves slapping the hull, splashes, crashes, bank scrapes, spatial calls for help from survivors (panned left/right so players can find them by ear), boost and brake cues, menu dwell ticks, and soft generative background music (toggle in the pause menu)
-- Plain ES modules with no build step and no install, hosted free on **GitHub Pages**
+## ⚡ Intel AI PC mode
 
-## Project structure
+On an Intel Core Ultra laptop, Last Light gives a job to each engine in the chip:
+
+| Engine | What it runs |
+|---|---|
+| **NPU** (Intel AI Boost) | 5 OpenVINO vision models on every webcam frame. Low power, so the graphics stay smooth. |
+| **GPU** (Intel Arc) | The 3D storm, water and lighting, plus a small language model that writes Leela's radio lines live and offline |
+| **CPU** (Core Ultra) | The game itself: boat physics, survivors and scoring |
+
+**The five vision models** (from the Intel Open Model Zoo):
+
+| Model | What it does in the game |
+|---|---|
+| `face-detection-retail-0004` | Finds the player's face |
+| `head-pose-estimation-adas-0001` | Turning and tilting steer the boat and move between menu buttons |
+| `facial-landmarks-35-adas-0002` | Sees the mouth: open means stop or select |
+| `gaze-estimation-adas-0002` | **The boat's searchlight follows your eyes** and spots survivors |
+| `emotions-recognition-retail-0003` | **A smile calms a frightened survivor** |
+
+Leela's radio uses **OpenVINO GenAI** with **Qwen2.5-1.5B-Instruct (INT4)**. Each model tries the NPU first, then the GPU, then the CPU, so it still works on laptops without an NPU.
+
+**Proof on screen:** an "AI PC check" boot screen that names your real CPU, GPU and NPU; a live HUD with per-device inference rates and latency; the results screen ("14,342 AI inferences on the NPU" in one of our runs); and a benchmark tool.
+
+**To run it:** double-click `intel\run_intel.bat` (it installs everything on the first run), then choose **⚡ Intel AI PC mode** in the game. To compare NPU, GPU and CPU, run `intel\benchmark.bat`.
+
+Full setup, troubleshooting and the demo checklist are in [intel/README_INTEL.md](intel/README_INTEL.md).
+
+---
+
+## 🛠 Tech stack
+
+| Layer | Tools |
+|---|---|
+| **Game** | JavaScript (ES modules, no build step), **Three.js r160**, HTML and CSS |
+| **Graphics** | Procedural terrain carved by rivers, GPU-displaced water with depth colour and shore foam, physical sky, bloom and ACES tone mapping, rain, lightning and fog, soft shadows, automatic quality fallback |
+| **Head tracking (any laptop)** | **MediaPipe Face Landmarker** (WebAssembly), One Euro filter, per-player calibration |
+| **Head tracking (Intel mode)** | **Python**, **OpenVINO**, OpenCV, 5 Open Model Zoo models, sent to the game over **WebSockets** |
+| **Generative AI** | **OpenVINO GenAI** + Qwen2.5-1.5B-Instruct (INT4), on the device, offline |
+| **Sound** | **Web Audio API**: every sound and the music is synthesised in code, with no audio files |
+| **Voices** | Web Speech API (browser text to speech) |
+| **Save data** | localStorage |
+| **Delivery** | **GitHub Pages** and Vercel (web), **Electron** (Windows .exe) |
+
+All 3D models are built from code, and all sounds are generated in code.
+
+---
+
+## 🚀 Run it yourself
+
+**In the browser:** open the [live game](https://laxmipotadar-hub.github.io/LastLight/).
+
+**Locally:** browsers only allow the camera on `https://` or `localhost`, so serve the folder:
+
+```bash
+git clone https://github.com/laxmipotadar-hub/LastLight.git
+cd LastLight
+python -m http.server 8000
+# open http://localhost:8000
+```
+
+**Deploy your own copy:** it is a static site. On Vercel, import the repo with the root folder and the **Other** preset. The included `vercel.json` and `.vercelignore` keep the Python tracker out of the web build.
+
+**Low-end laptop?** Add `?quality=low` to the URL.
+
+---
+
+## 📁 Project structure
 
 ```
 LastLight/
-├── index.html          # screens, HUD and menu markup
-├── css/style.css       # large, high-contrast UI styles
+├── index.html            # screens, HUD and menus
+├── css/style.css         # large, high-contrast UI
 ├── js/
-│   ├── main.js         # game flow, gameplay loop, HUD, hands-free menus, calibration
-│   ├── world.js        # Three.js scene: water, sky, effects, shore camp, Mira's boat, level builder
-│   ├── characters.js   # 3D characters with faces, poses and talking, plus SVG portraits
-│   ├── cinematic.js    # the opening story: shots, cameras, captions, dialogue, voices
-│   ├── terrain.js      # river-valley heightmap, rivers and lakes, forest, villages, minimap image
-│   ├── head.js         # webcam head tracking (MediaPipe) + One Euro filter + calibration maths
-│   ├── audio.js        # synthesised sound effects and positional fog whistles
-│   └── config.js       # settings, chapter data, garage upgrades, save data
-├── intel/              # Intel AI PC mode: OpenVINO NPU head tracker, model downloader, benchmark
-├── docs/GAME_DESIGN.md # story, mechanics and accessibility design
+│   ├── main.js           # game flow, gameplay, lessons, hands-free menus, settings
+│   ├── world.js          # Three.js scene: water, sky, weather, boat, level builder
+│   ├── terrain.js        # river valley, lakes, forests, villages, minimap
+│   ├── characters.js     # 3D characters and portraits
+│   ├── cinematic.js      # the opening story
+│   ├── head.js           # MediaPipe and Intel tracking, filters, calibration
+│   ├── intel.js          # AI PC check screen, live silicon HUD, Leela's radio
+│   ├── audio.js          # synthesised sound and 3D whistles
+│   └── config.js         # chapters, lessons, settings, upgrades, save data
+├── intel/                # OpenVINO tracker, model downloader, benchmark, setup scripts
+├── desktop/              # Electron wrapper for the Windows app
+├── docs/GAME_DESIGN.md   # story, mechanics and accessibility design
+├── vercel.json           # static-site settings for Vercel
 ├── CREDITS.md
 └── LICENSE
 ```
 
-## Run locally
+---
 
-Browsers only allow the camera on `https://` or `localhost`, so use a local server:
+## 🗺 What's next
 
-```
-python -m http.server 8000
-```
+- **Playtests with players** who have limb differences, paralysis or tremors, and changes based on what they tell us
+- **More ways to control**: blink and eyebrow modes for players who can't move their head, and single-switch input
+- More chapters, more languages, and a real-life safety tip after each chapter, reviewed against official guidance
 
-Then open http://localhost:8000.
+---
 
-## Roadmap
+## 👥 Team
 
-- Chapters 4 to 6 (Appa's map trail, the lighthouse reunion, the night finale)
-- Character customisation and more boats
-- A native Unity version with an Intel OpenVINO head-pose backend
-- Single-switch input, one-side steering mode, and a gentle neck warm-up mode reviewed by a physiotherapist
+- **Laxmi Potadar** ([@laxmipotadar-hub](https://github.com/laxmipotadar-hub))
+- **Shristishri Sharma**
+- **G Tharun**
 
-## Team
+## 🙏 Credits
 
-- Laxmi Potadar ([@laxmipotadar-hub](https://github.com/laxmipotadar-hub))
-- Shristishri Sharma
-- G Tharun
+- [three.js](https://threejs.org) (MIT)
+- [MediaPipe Tasks Vision](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0)
+- [OpenVINO](https://github.com/openvinotoolkit/openvino) and OpenVINO GenAI (Apache 2.0)
+- Intel Open Model Zoo models (Apache 2.0)
+- [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) by the Alibaba Qwen team (Apache 2.0)
 
-## Credits
+Full list in [CREDITS.md](CREDITS.md). Released under the [MIT License](LICENSE).
 
-- 3D engine: [three.js](https://threejs.org) (MIT)
-- Head tracking: [MediaPipe Tasks Vision](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0)
-- OpenVINO 
-- All 3D models are built from code primitives; all sounds are synthesised in code.
+---
+
+<p align="center"><i>You don't need hands to be a hero.</i></p>
