@@ -1,14 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { LESSONS, FINALE, settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216e";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216e";
-import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216e";
+import { LESSONS, FINALE, settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216f";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216f";
+import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216f";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality, setWeatherLive,
-} from "./world.js?v=20261216e";
-import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216e";
+} from "./world.js?v=20261216f";
+import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216f";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216e";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216f";
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,14 +45,14 @@ function startLevel(i) {
   seatModels.forEach((s) => (s.visible = false));
   showUpgrades(save.up); showCamp(save.rescued);
   resetLevelStats(); game.radioT = 0; game.comfort = null; game.lastHitRadio = -99;
-  lesson = { surge: false, eye: 0, eyeT: 0, rumour: null, rumourDone: false, fell: false, trusted: false };
+  setupLessons();
   updateHUD();
 }
 
-// ---------------------------------------------------------------- cyclone lessons, played not read
+// ---------------------------------------------------------------- cyclone lessons, learned by playing
 let lesson = {};
 function findWaterAway(minD) {   // a water spot far from the boat, for the rumour
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 80; k++) {
     const a = Math.random() * Math.PI * 2, d = minD + Math.random() * 80;
     const x = boat.position.x + Math.sin(a) * d, z = boat.position.z + Math.cos(a) * d;
     if (x > MAP.x0 + 30 && x < MAP.x1 - 30 && z > MAP.z0 + 30 && z < 60 && isWater(x, z) && isWater(x + 4, z) && isWater(x - 4, z)) return { x, z };
@@ -63,44 +63,78 @@ function pushBoat(wx, wz, dt) {   // the wind drifts the boat, but never onto la
   const nx = boat.position.x + wx * dt, nz = boat.position.z + wz * dt;
   if (isWater(nx, nz)) { boat.position.x = nx; boat.position.z = nz; }
 }
-function updateLessons(dt) {
-  const t = game.time;
-  if (levelIndex === 0 && !lesson.surge && t > 9) {   // storm surge
-    lesson.surge = true; toast("🌊 Storm surge: the sea is pushing inland", 3200);
-    say("Leela", "See how high the water is? That's the storm surge. The sea is pushed onto the land, and it's more dangerous than the wind. Never wade into it.", 7500);
+let appaLight = null;
+function setupLessons() {
+  lesson = { eye: 0, eyeT: 0, down: [], calls: false, rumour: null, fell: false, trusted: false, appa: null, found: false };
+  if (levelIndex === 0) {   // storm surge: the houses nearest the coast (south, high z) flood first
+    const byCoast = people.slice().sort((a, b) => b.z - a.z);
+    byCoast.forEach((p, i) => { p.total = p.distress = 115 + i * 75; p.bar.visible = true; p.surge = true; });
+  }
+  if (level.appa) {   // Appa: on his overturned boat, flashing his torch, on no map
+    const p = people[0]; lesson.appa = p;
+    p.x = level.appa[0]; p.z = level.appa[1]; p.g.position.set(p.x, 0, p.z);
+    p.house.visible = false; p.flag.visible = false; p.body.position.y = 0.95; p.hidden = true; p.appa = true;
+    const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 5.2, 12, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.8, side: THREE.DoubleSide }));
+    hull.rotation.z = Math.PI / 2; hull.rotation.y = Math.PI / 2; hull.position.y = 0.2; p.g.add(hull);
+    appaLight = new THREE.PointLight(0xfff1c2, 0, 120, 1.4); appaLight.position.set(1.6, 7.6, -1.2); p.g.add(appaLight);
+    p.beacon.scale.setScalar(1.8); p.beacon.material.color.setHex(0xfff1c2); p.beacon.material.emissive && p.beacon.material.emissive.setHex(0xfff1c2);
+  } else if (appaLight) { appaLight = null; }
+}
+function updateLessons(dt, t) {
+  const tt = game.time;
+  if (levelIndex === 0) for (const p of people) if (p.surge && p.state === "waiting") {   // floodwater climbs the walls
+    const f = Math.max(0, p.distress / p.total); p.house.position.y = -(1 - f) * 2.8;
   }
   if (levelIndex === 1) {   // the eye of the storm
     const a = level.atmo;
-    if (lesson.eye === 0) { pushBoat(0.9, 0, dt); if (t > 70) { lesson.eye = 1; lesson.eyeT = 0; setWeatherLive(0.08, null, 0.35);
-      toast("☀ The storm has gone quiet", 2500);
-      say("Leela", "It's calm, but don't be fooled. This is the eye of the cyclone. The wind will come back from the other side. Nobody leaves their shelter!", 8000); } }
-    else if (lesson.eye === 1) { lesson.eyeT += dt; if (lesson.eyeT > 18) { lesson.eye = 2; lesson.eyeT = 0; setWeatherLive(1, [5, 11], a.waves * 1.3);
-      toast("💨 The wind is back, from the opposite side!", 3000); if (settings.shake) game.shake = 0.4; hitFlash(0.3);
-      say("Leela", "There it is! The back of the storm, blowing the other way. That's why you never go out during the calm.", 6500); } }
+    if (lesson.eye === 0) { pushBoat(0.9, 0, dt); if (tt > 70) {
+      lesson.eye = 1; lesson.eyeT = 0; setWeatherLive(0.08, null, 0.35);
+      lesson.down = people.filter((p) => p.state === "waiting").sort(() => Math.random() - 0.5).slice(0, 2);
+      lesson.down.forEach((p) => { p.down = true; });
+      say("Leela", "Mira… the wind just stopped. Everything's quiet.", 4500);
+      setTimeout(() => mode === "play" && lesson.down.length && say("Villager", "It's over! The storm's gone, I'm going down to find my goats!", 4500), 5000);
+    } }
+    else if (lesson.eye === 1) {
+      lesson.eyeT += dt;
+      for (const p of lesson.down) p.body.position.y = Math.max(0.15, 1.35 - lesson.eyeT * 0.25);   // climbing down off the roof
+      if (lesson.eyeT > 18) {
+        lesson.eye = 2; lesson.eyeT = 0; setWeatherLive(1, [5, 11], a.waves * 1.3);
+        if (settings.shake) game.shake = 0.4; hitFlash(0.3);
+        for (const p of lesson.down) if (p.state === "waiting" && isFinite(p.total)) { p.distress = Math.min(p.distress, p.total * 0.22); p.warned = true; p.ring.material.color.setHex(0xff4d4d); }
+        toast("💨 The wind is back, from the other side!", 3000);
+        say("Leela", lesson.down.some((p) => p.state === "waiting") ? "It's back! Blowing the other way! The people who came down are in the water!" : "It's back! Blowing the other way!", 5500);
+      }
+    }
     else if (lesson.eye === 2) { lesson.eyeT += dt; pushBoat(lesson.eyeT < 14 ? -2.4 : -0.9, 0, dt);
       if (lesson.eyeT > 14 && lesson.eyeT - dt <= 14) setWeatherLive(a.rain, a.thunder, a.waves); }
   }
-  if (levelIndex === 2) {   // rumour versus official information
-    if (!lesson.rumour && !lesson.rumourDone && t > 35) {
+  if (levelIndex === 2) {   // two calls: one official, one rumour. The player decides where to go.
+    if (!lesson.calls && tt > 30) {
+      lesson.calls = true;
+      const real = people.filter((p) => p.state === "waiting").sort((a, b) => Math.hypot(b.x - boat.position.x, b.z - boat.position.z) - Math.hypot(a.x - boat.position.x, a.z - boat.position.z))[0];
       const spot = findWaterAway(140);
-      if (spot) { lesson.rumour = { ...spot, t: 0 };
-        say("Unknown caller 📞", "Everyone's trapped over there! Go now, forget the others!", 4500);
-        setTimeout(() => mode === "play" && say("Leela", "Mira, that caller isn't verified, and nobody official reported people there. Rumours waste time in a disaster. Check first.", 8000), 4800);
-        toast("❓ Unverified call: marked on the map", 3000); } else lesson.rumourDone = true;
+      if (real && spot) {
+        real.official = true; lesson.rumour = { ...spot };
+        say("Control Room 📻", "Official report: one person trapped on the roof of their house. Marked ! on your map.", 5000);
+        setTimeout(() => mode === "play" && say("Unknown caller 📞", "Everyone's trapped by the old temple! Forget the others, go now!", 5000), 5300);
+        toast("📻 Two calls: ! official report   ? unknown caller", 4200);
+      }
     }
     const r = lesson.rumour;
-    if (r) { r.t += dt;
-      if (Math.hypot(r.x - boat.position.x, r.z - boat.position.z) < 14) {
-        lesson.rumour = null; lesson.rumourDone = true; lesson.fell = true; game.penalty += 15;
-        toast("Nobody here. It was a rumour. −15 s", 3200); say("Leela", "Nobody's there. That's how rumours cost lives: they pull help away from people who really need it.", 6500);
-      } else if (r.t > 75) {
-        lesson.rumour = null; lesson.rumourDone = true; lesson.trusted = true; game.coins += 10; sfx.coin();
-        toast("✔ You trusted official information +10", 3000); say("Leela", "Good call, Mira. That report was false. You stayed with the people who really needed you.", 6000); updateHUD();
-      }
+    if (r && Math.hypot(r.x - boat.position.x, r.z - boat.position.z) < 14) {
+      lesson.rumour = null; lesson.fell = true; game.penalty += 15;
+      toast("Nobody here. −15 s", 3200); say("Mira", "There's no one here… and the others are still waiting.", 4500);
+    }
+  }
+  if (lesson.appa && lesson.appa.state === "waiting") {   // Appa's torch: three flashes, a pause, again
+    const p = lesson.appa, ph = (t % 4), on = ph < 1.5 && (ph % 0.5) < 0.25;
+    p.beacon.material.emissiveIntensity = on ? 14 : 0.2; appaLight.intensity = on ? 90 : 0;
+    if (!lesson.found && Math.hypot(p.x - boat.position.x, p.z - boat.position.z) < 95) {
+      lesson.found = true; p.hidden = false; sfx.coin(); toast("🔦 A light! It's Appa!", 3500);
+      say("Appa", "Mira?! Mira, over here! I'm here!", 5000);
     }
   }
 }
-
 // ---------------------------------------------------------------- HUD
 let subTimer = null, toastTimer = null;
 function say(who, text, ms = 4500) {
@@ -157,9 +191,11 @@ function drawMinimap() {
   const cs = Math.cos(game.heading), sn = Math.sin(game.heading);
   const toM = (x, z) => { const dx = (x - boat.position.x) * s, dz = (z - boat.position.z) * s; let px = dx * cs - dz * sn, pz = dx * sn + dz * cs;
     const d = Math.hypot(px, pz), edge = d > R; if (edge) { px *= R / d; pz *= R / d; } return [c + px, c + pz, edge]; };
-  if (lesson.rumour) { const [x, z] = toM(lesson.rumour.x, lesson.rumour.z); mm.fillStyle = "#c792ff"; mm.font = "bold 16px sans-serif"; mm.textAlign = "center"; mm.textBaseline = "middle"; mm.fillText("?", x, z); }
+  mm.font = "bold 17px sans-serif"; mm.textAlign = "center"; mm.textBaseline = "middle";
+  if (lesson.rumour) { const [x, z] = toM(lesson.rumour.x, lesson.rumour.z); mm.fillStyle = "#c792ff"; mm.fillText("?", x, z); }
+  for (const p of people) if (p.official && p.state === "waiting") { const [x, z] = toM(p.x, p.z); mm.strokeStyle = "#5cb8ff"; mm.lineWidth = 2; mm.beginPath(); mm.arc(x, z, 9, 0, 7); mm.stroke(); mm.fillStyle = "#5cb8ff"; mm.fillText("!", x + 13, z - 9); }
   for (const d of DOCKS) { const [x, z] = toM(d.x, d.z); mm.fillStyle = "#3ddc84"; mm.beginPath(); mm.arc(x, z, 6, 0, 7); mm.fill(); }
-  for (const p of people) if (p.state === "waiting") {
+  for (const p of people) if (p.state === "waiting" && !p.hidden) {
     const [x, z, edge] = toM(p.x, p.z), f = isFinite(p.total) ? p.distress / p.total : 1;
     mm.fillStyle = f < 0.25 ? "#ff3b3b" : f < 0.6 ? "#ffb020" : "#ffe066";
     mm.beginPath(); mm.arc(x, z, edge ? 4 : (f < 0.25 ? 6 : 5), 0, 7); mm.fill();
@@ -471,7 +507,7 @@ function finish() {
   save.stars[levelIndex] = Math.max(save.stars[levelIndex], stars);
   save.unlocked = Math.max(save.unlocked, Math.min(LEVELS.length, levelIndex + 2));
   storeSave();
-  $("resTitle").textContent = `Chapter ${levelIndex + 1} complete: ${game.heli === 0 ? "everyone is home!" : "everyone is safe."}`;
+  $("resTitle").textContent = `${level.appa ? "Appa is home!" : `Chapter ${levelIndex + 1} complete: ${game.heli === 0 ? "everyone is home!" : "everyone is safe."}`}`;
   $("stars").textContent = "★".repeat(stars) + "☆".repeat(3 - stars);
   $("resSaved").textContent = `Rescued by Mira: ${game.saved}   ·   Helicopter pick-ups: ${game.heli}`;
   $("resCoins").textContent = `Coins earned: ${game.coins} (includes ${bonus} star bonus)`;
@@ -480,11 +516,21 @@ function finish() {
   $("resIntel").innerHTML = head.source === "intel" ? intelSummary() : ""; $("resIntel").style.display = head.source === "intel" ? "block" : "none";
   const last = levelIndex >= LEVELS.length - 1;
   $("nextBtn").style.display = last ? "none" : "";
-  const L = LESSONS[levelIndex], note = levelIndex === 2 ? (lesson.fell ? "You followed the rumour and lost 15 seconds. In a real flood, that time saves lives." : lesson.trusted ? "You ignored the rumour and stayed with real survivors. Well done." : "") : "";
-  $("resLearn").innerHTML = L ? `<div class="lkick">🎓 What you learned</div><h3>${esc(L.title)}</h3>` + (note ? `<p class="lnote">${esc(note)}</p>` : "")
-    + L.facts.map(([f, src]) => `<p>${esc(f)} <span class="lsrc">Source: ${esc(src)}</span></p>`).join("")
-    + (last ? `<p class="lfin">${esc(FINALE)}</p><p>You also played this whole game without using your hands. Many people live this way every day, so games, apps and buildings should be designed for them too.</p>` : "") : "";
-  $("resEnd").textContent = last ? "You finished the demo! Appa is still out there: Chapters 4 to 6 are coming." : "";
+  const L = LESSONS[levelIndex], lost = (list) => list.filter((p) => p.state === "heli").length;
+  let happened = "";
+  if (levelIndex === 0) { const first = people.slice().sort((a, b) => b.z - a.z)[0];
+    happened = first && first.state === "heli" ? "The house nearest the coast flooded first, before you reached it, and a helicopter had to take that family."
+      : game.heli ? "You saw the water climb up the walls, and the houses nearest the coast went under first." : "You reached the houses nearest the coast before the water covered them. Those homes were always going to flood first."; }
+  if (levelIndex === 1) { const d = lesson.down || [];
+    happened = !d.length ? "When the storm went quiet, it wasn't over: the wind came back from the other side and pushed your boat."
+      : `When the storm went quiet, ${d.length} villagers thought it was over and climbed down. Then the wind came back from the other side${lost(d) ? ", and a helicopter had to rescue " + (lost(d) > 1 ? "them" : "one of them") : ", and you had to race to save them"}.`; }
+  if (levelIndex === 2) happened = lesson.fell ? "You went where the unknown caller said and found nobody, while real people kept waiting."
+      : lesson.trusted ? "You followed the official report and found a real person who needed help." : "Two calls came in: one official, one from an unknown caller. Only one was true.";
+  if (levelIndex === 3) happened = "Nobody had Appa on a map. You found him because he stayed with his boat and kept flashing his torch.";
+  $("resLearn").innerHTML = L ? `<div class="lkick">🎓 What just happened</div><h3>${esc(L.title)}</h3><p class="lnote">${esc(happened)}</p>`
+    + `<p>${esc(L.rule)} <span class="lsrc">Source: ${esc(L.src)}</span></p>`
+    + (last ? `<p class="lfin">${esc(FINALE)}</p><p>And you did all of this without your hands, just like Mira. Many people live this way every day, so games, apps and buildings should be designed for them too.</p>` : "") : "";
+  $("resEnd").textContent = last ? "Appa is home. Sagarpur is safe. Thank you for playing Last Light." : "";
   sfx.dock(); show($("resLearn").innerHTML ? "sLearn" : "sResults");
 }
 
@@ -560,7 +606,7 @@ function updatePlay(dt, t) {
     } else if (c.t <= 0) { game.comfort = null; $("smilePrompt").style.display = "none"; }
   }
   // Leela checks in on the radio now and then (an LLM on the laptop writes each line)
-  updateLessons(dt);
+  updateLessons(dt, t);
   game.radioT += dt;
   if (game.radioT > 45) { game.radioT = 0; radio("checkin"); }
 
@@ -595,9 +641,9 @@ function updatePlay(dt, t) {
     if (p.state !== "waiting") continue;
     p.g.position.y = waveH(p.x, p.z, t) * 0.15;
     p.flag.rotation.y = Math.sin(t * 4 + p.z) * 0.4;
-    p.arm.rotation.z = -0.35 + Math.sin(t * 7 + p.x) * 0.45;       // waving for help
+    p.arm.rotation.z = p.appa ? -2.6 + Math.sin(t * 2) * 0.15 : -0.35 + Math.sin(t * 7 + p.x) * 0.45;       // waving for help (Appa holds his torch up)
     p.armL.rotation.z = 0.35 - Math.sin(t * 7 + p.x + 1) * 0.45;
-    p.beacon.material.emissiveIntensity = ((t * 1.6 + p.x) % 1) < 0.5 ? 9 : 0.6;
+    if (!p.appa) p.beacon.material.emissiveIntensity = ((t * 1.6 + p.x) % 1) < 0.5 ? 9 : 0.6;
     p.ring.material.opacity = 0.35 + Math.sin(t * 3 + p.z) * 0.2;
     const d = Math.hypot(p.x - boat.position.x, p.z - boat.position.z);
     if (useGaze && !p.spotted) {   // look at someone with the searchlight to spot them
@@ -638,7 +684,10 @@ function updatePlay(dt, t) {
       if (p.board >= settings.board) {
         p.state = "aboard"; p.g.visible = false; seatModels[game.passengers].visible = true; game.passengers++;
         sfx.pick(); splash(new THREE.Vector3(p.x, 0, p.z), 0xbfe9ff);
-        if (!game.firstPick) { game.firstPick = true; say("Rescued villager", "Thank you! My neighbours are still out there!"); }
+        if (p.official) lesson.trusted = true;
+        if (p.appa) { say("Appa", "My brave girl. I stayed with the boat and kept flashing my torch. I knew someone would see it.", 7000);
+          setTimeout(() => mode === "play" && say("Mira", "Let's go home, Appa.", 3500), 7200); }
+        else if (!game.firstPick) { game.firstPick = true; say("Rescued villager", "Thank you! My neighbours are still out there!"); }
         if (game.passengers >= game.seats) say("Leela", "Boat's full! Head for the green dock on the shore.");
         if (head.source === "intel" && head.emo && head.face) { game.comfort = { t: 8, acc: 0 }; $("smilePrompt").style.display = "flex"; $("smileFill").style.width = "0"; }
         if (remaining() === 1) setTimeout(() => radio("last", 6), 2500);

@@ -69,6 +69,21 @@ export const LEVELS = [
     ],
     intro: "I can't see anything in this fog. Listen for the whistles, Mira, and follow the dots on your map.",
   },
+  {
+    name: "The Last Light",
+    people: 1, hazards: 45, rockEvery: 3, crates: 6, zMin: -620, zMax: 20, gap: 115,
+    distress: null, appa: [-255, -385],
+    atmo: { sunElevation: -5, sunAzimuth: 250, turbidity: 6, rayleigh: 1.5, exposure: 0.4, sunIntensity: 0.35, sunColor: 0x8fa6d6, hemi: 0.75,
+      fogColor: 0x26304a, fogDensity: 0.0018, waterColor: 0x0b2136, shallowColor: 0x1d5560, rain: 0.08, storm: false, thunder: null, showSky: true, searchlight: 1, bloom: 0.7, waves: 0.5, stars: 1 },
+    whistles: false,
+    story: [
+      "The storm is over. Everyone in Sagarpur is safe, except one.",
+      "Appa went out to save the fishermen, and he never came back.",
+      "It is night now. Somewhere far up the valley, a tiny light is blinking.",
+      "Chapter 4: The Last Light. Find Appa.",
+    ],
+    intro: "No one knows where your father is, Mira. Nobody has him on a map. Watch the dark water for any light.",
+  },
 ];
 
 export const UPGRADES = {
@@ -78,10 +93,10 @@ export const UPGRADES = {
 };
 
 const KEY = "lastlight-save-v1";
-const fresh = () => ({ coins: 0, up: { engine: 0, hull: 0, seats: 0 }, stars: [0, 0, 0], unlocked: 1, rescued: 0 });
+const fresh = () => ({ coins: 0, up: { engine: 0, hull: 0, seats: 0 }, stars: [0, 0, 0, 0], unlocked: 1, rescued: 0 });
 
 export const save = (() => {
-  try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || "{}")); }
+  try { const s = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || "{}")); while (s.stars.length < 4) s.stars.push(0); return s; }
   catch (e) { return fresh(); }
 })();
 
@@ -92,18 +107,20 @@ export function storeSave() {
 export function upValue(part) { return UPGRADES[part].values[save.up[part]]; }
 
 // What each chapter teaches about cyclones and floods. Every fact names its source.
+
+// What each chapter's gameplay just showed, and the real rule behind it. Every rule names its source.
 export const LESSONS = [
-  { title: "Storm surge: the sea is the real danger", facts: [
-    ["Most cyclone deaths are caused by the sea pushed inland by the storm, called a storm surge, not by the wind. Before warning systems, drowning in storm surges caused about 90% of cyclone deaths.", "Odisha Review, Government of Odisha"],
-    ["Never walk or wade through floodwater: even shallow, moving water can knock you over. If you are stuck on a roof or high ground, stay there until help arrives.", "WHO; National Geographic"],
-  ] },
-  { title: "The eye of the storm is a trap", facts: [
-    ["In the middle of a cyclone there is a calm patch called the eye. It is not the end: violent winds come back, from the opposite direction.", "Northern Territory Emergency Service"],
-    ["Don't leave a shelter during the calm, and stay inside until officials say it is safe. Don't touch loose or hanging wires: they may carry electricity.", "India Meteorological Department (IMD)"],
-  ] },
-  { title: "Trust official information, not rumours", facts: [
-    ["In a disaster, rumours spread fast and waste time. Follow official sources: radio, TV, IMD and the National Disaster Management Authority (NDMA).", "NDMA"],
-    ["IMD warnings use four colours. Green: no action needed. Yellow: watch and stay updated. Orange: be prepared. Red: take action.", "India Meteorological Department (IMD)"],
-  ] },
+  { title: "Storm surge: the coast floods first",
+    rule: "In a cyclone the sea is pushed inland, called a storm surge. Low ground near the coast floods first, so it must be evacuated first. Before warning systems, drowning in storm surges caused about 90% of cyclone deaths.",
+    src: "Odisha Review, Government of Odisha" },
+  { title: "The eye of the storm is a trap",
+    rule: "The calm in the middle of a cyclone is called the eye. The wind comes back from the opposite direction, so never leave shelter during the calm. Wait until officials say it is safe.",
+    src: "Northern Territory Emergency Service; India Meteorological Department" },
+  { title: "Trust official information, not rumours",
+    rule: "In a disaster, rumours spread fast and send help to the wrong place. Follow official sources: radio, TV, the India Meteorological Department (IMD) and the National Disaster Management Authority (NDMA).",
+    src: "NDMA" },
+  { title: "Stranded? Stay put and signal",
+    rule: "If you are stranded in a flood, stay where you are, on a roof, high ground or your boat, and signal for help. Don't try to swim or wade through floodwater: even shallow, moving water can knock you over.",
+    src: "WHO; National Geographic" },
 ];
-export const FINALE = "The same coast, two cyclones. Odisha, 1999: a super cyclone killed more than 10,000 people, and warnings came about 2 days ahead. Odisha, 2013: Cyclone Phailin was almost as strong, but warnings came 4 days ahead, close to 1 million people were moved to safety, and fewer than 100 died. Being warned and leaving early saves lives. (World Bank; Middle East Institute)";
+export const FINALE = "This really happened. Odisha, 1999: a super cyclone killed more than 10,000 people; warnings came about 2 days ahead. Odisha, 2013: Cyclone Phailin was almost as strong, but warnings came 4 days ahead, close to 1 million people were moved to safety, and fewer than 100 died. Warnings, shelters and leaving early save lives. (World Bank; Middle East Institute)";

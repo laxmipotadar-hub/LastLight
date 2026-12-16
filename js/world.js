@@ -8,9 +8,9 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { sfx } from "./audio.js?v=20261216e";
-import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261216e";
-import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261216e";
+import { sfx } from "./audio.js?v=20261216f";
+import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261216f";
+import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261216f";
 export { groundH, isWater, MAP };
 export { THREE };
 
@@ -576,7 +576,7 @@ function makePerson(x, z, distress) {
   bar.visible = !!distress;
   levelRoot.add(g);
   const total = distress ? rnd(distress[0], distress[1]) : Infinity;
-  return { g, x, z, arm: armR, armL, flag, beacon, ring, prog, bar, fill, distress: total, total, board: 0, state: "waiting", warned: false, nextWhistle: Math.random() * 3 };
+  return { g, x, z, house: h, body, arm: armR, armL, flag, beacon, ring, prog, bar, fill, distress: total, total, board: 0, state: "waiting", warned: false, nextWhistle: Math.random() * 3 };
 }
 
 function rock() {

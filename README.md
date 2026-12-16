@@ -25,14 +25,15 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 - **Stars, coins and progress** saved in the browser; the relief camp on the shore grows as you rescue more people
 - **Story** told through chapter intros, radio hints from Captain Leela and lines from rescued villagers
 
-## 🎓 What players learn
+## 🎓 What players learn, by playing
 
-Each chapter teaches one real cyclone-safety lesson through play, then shows a "What you learned" screen with its source:
+Each chapter turns one real cyclone-safety rule into gameplay. After the chapter, a short screen says what just happened to the player and names the real rule and its source.
 
-- **Chapter 1, storm surge:** the sea pushed inland, not the wind, is the main killer. Never wade into floodwater.
-- **Chapter 2, the eye of the storm:** the storm goes calm, then the wind returns from the opposite side and pushes the boat. Never leave shelter during the calm.
-- **Chapter 3, rumours:** an unverified caller marks a fake emergency on the map. Following it costs time; ignoring it earns a bonus. Trust official sources (IMD, NDMA).
-- **Ending:** Odisha 1999 vs Cyclone Phailin 2013, the same coast, where early warning and evacuation cut deaths from over 10,000 to fewer than 100.
+- **Chapter 1, storm surge:** floodwater climbs the walls of the houses, and the homes nearest the coast go under first. Players who rescue those first save everyone.
+- **Chapter 2, the eye of the storm:** the storm suddenly goes calm and two villagers climb down off their roofs. Then the wind returns from the opposite side, pushes the boat, and those villagers are suddenly in danger.
+- **Chapter 3, rumours:** two calls arrive, an official report (!) and an unknown caller (?). The rumour leads to nobody and costs time; the official report leads to a real survivor.
+- **Chapter 4, The Last Light:** Mira searches the dark valley for Appa, who is on no map. She finds him only by his flashing torch, because he stayed with his boat and signalled.
+- **Ending:** Odisha 1999 vs Cyclone Phailin 2013: early warning and evacuation cut deaths from over 10,000 to fewer than 100.
 
 Sources: Government of Odisha, WHO, IMD, NDMA, Northern Territory Emergency Service, World Bank.
 
