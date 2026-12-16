@@ -145,4 +145,5 @@ Then open http://localhost:8000.
 
 - 3D engine: [three.js](https://threejs.org) (MIT)
 - Head tracking: [MediaPipe Tasks Vision](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) (Apache 2.0)
+- OpenVINO 
 - All 3D models are built from code primitives; all sounds are synthesised in code.
