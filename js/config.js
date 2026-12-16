@@ -82,7 +82,7 @@ export const LEVELS = [
       "It is night now. Somewhere far up the valley, a tiny light is blinking.",
       "Chapter 4: The Last Light. Find Appa.",
     ],
-    intro: "No one knows where your father is, Mira. Nobody has him on a map. Watch the dark water for any light.",
+    intro: "Mira, a fisherman saw a blinking light far up the valley. I've marked it on your map with a yellow A. Go find your father!",
   },
 ];
 

@@ -1,14 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { LESSONS, FINALE, settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216g";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216g";
-import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216g";
+import { LESSONS, FINALE, settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216i";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216i";
+import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216i";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality, setWeatherLive,
-} from "./world.js?v=20261216g";
-import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216g";
+} from "./world.js?v=20261216i";
+import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216i";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216g";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216i";
 
 const $ = (id) => document.getElementById(id);
 
@@ -73,9 +73,11 @@ function setupLessons() {
   if (level.appa) {   // Appa: on his overturned boat, flashing his torch, on no map
     const p = people[0]; lesson.appa = p;
     p.x = level.appa[0]; p.z = level.appa[1]; p.g.position.set(p.x, 0, p.z);
-    p.house.visible = false; p.flag.visible = false; p.body.position.y = 0.95; p.hidden = true; p.appa = true;
+    p.house.visible = false; p.flag.visible = false; p.body.position.y = 0.95; p.appa = true;
     const hull = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 5.2, 12, 1, false, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x2b6cb0, roughness: 0.8, side: THREE.DoubleSide }));
     hull.rotation.z = Math.PI / 2; hull.rotation.y = Math.PI / 2; hull.position.y = 0.2; p.g.add(hull);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 160, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    beam.position.y = 80; p.g.add(beam); p.beam = beam;   // a tall beam of light so you can see where Appa is from far away
     appaLight = new THREE.PointLight(0xfff1c2, 0, 120, 1.4); appaLight.position.set(1.6, 7.6, -1.2); p.g.add(appaLight);
     p.beacon.scale.setScalar(1.8); p.beacon.material.color.setHex(0xfff1c2); p.beacon.material.emissive && p.beacon.material.emissive.setHex(0xfff1c2);
   } else if (appaLight) { appaLight = null; }
@@ -128,9 +130,9 @@ function updateLessons(dt, t) {
   }
   if (lesson.appa && lesson.appa.state === "waiting") {   // Appa's torch: three flashes, a pause, again
     const p = lesson.appa, ph = (t % 4), on = ph < 1.5 && (ph % 0.5) < 0.25;
-    p.beacon.material.emissiveIntensity = on ? 14 : 0.2; appaLight.intensity = on ? 90 : 0;
+    p.beacon.material.emissiveIntensity = on ? 14 : 0.2; appaLight.intensity = on ? 90 : 0; p.beam.material.opacity = on ? 0.26 : 0.12;
     if (!lesson.found && Math.hypot(p.x - boat.position.x, p.z - boat.position.z) < 95) {
-      lesson.found = true; p.hidden = false; sfx.coin(); toast("🔦 A light! It's Appa!", 3500);
+      lesson.found = true; sfx.coin(); toast("🔦 A light! It's Appa!", 3500);
       say("Appa", "Mira?! Mira, over here! I'm here!", 5000);
     }
   }
@@ -169,7 +171,10 @@ function toast(text, ms = 1800) {
 const remaining = () => people.filter((p) => p.state === "waiting").length;
 function updateHUD() {
   const rem = remaining();
-  $("objective").textContent = game.passengers >= game.seats ? "Boat full: return to the green dock"
+  const ap = lesson.appa;
+  if (ap && ap.state === "waiting") { $("objective").textContent = `Find Appa: ${Math.round(Math.hypot(ap.x - boat.position.x, ap.z - boat.position.z))} m (yellow A on the map)`; }
+  else if (ap && game.passengers > 0) { $("objective").textContent = "Bring Appa home to the green dock"; }
+  else $("objective").textContent = game.passengers >= game.seats ? "Boat full: return to the green dock"
     : rem === 0 && game.passengers > 0 ? "Bring everyone to the green dock" : `Rescue ${rem} more`;
   $("chapterTag").textContent = `Chapter ${levelIndex + 1}: ${level.name}`;
   $("coins").textContent = "🪙 " + (save.coins + game.coins);
@@ -193,9 +198,12 @@ function drawMinimap() {
     const d = Math.hypot(px, pz), edge = d > R; if (edge) { px *= R / d; pz *= R / d; } return [c + px, c + pz, edge]; };
   mm.font = "bold 17px sans-serif"; mm.textAlign = "center"; mm.textBaseline = "middle";
   if (lesson.rumour) { const [x, z] = toM(lesson.rumour.x, lesson.rumour.z); mm.fillStyle = "#c792ff"; mm.fillText("?", x, z); }
+  if (lesson.appa && lesson.appa.state === "waiting") { const [x, z, edge] = toM(lesson.appa.x, lesson.appa.z), pulse = 6 + Math.sin(performance.now() / 180) * 2;
+    mm.fillStyle = "#fff1a8"; mm.beginPath(); mm.arc(x, z, edge ? 6 : pulse + 2, 0, 7); mm.fill(); mm.strokeStyle = "#ff9a3d"; mm.lineWidth = 3; mm.beginPath(); mm.arc(x, z, (edge ? 6 : pulse + 2) + 3, 0, 7); mm.stroke();
+    mm.fillStyle = "#0b1424"; mm.font = "bold 11px sans-serif"; mm.fillText("A", x, z + 0.5); mm.font = "bold 17px sans-serif"; }
   for (const p of people) if (p.official && p.state === "waiting") { const [x, z] = toM(p.x, p.z); mm.strokeStyle = "#5cb8ff"; mm.lineWidth = 2; mm.beginPath(); mm.arc(x, z, 9, 0, 7); mm.stroke(); mm.fillStyle = "#5cb8ff"; mm.fillText("!", x + 13, z - 9); }
   for (const d of DOCKS) { const [x, z] = toM(d.x, d.z); mm.fillStyle = "#3ddc84"; mm.beginPath(); mm.arc(x, z, 6, 0, 7); mm.fill(); }
-  for (const p of people) if (p.state === "waiting" && !p.hidden) {
+  for (const p of people) if (p.state === "waiting" && !p.appa) {
     const [x, z, edge] = toM(p.x, p.z), f = isFinite(p.total) ? p.distress / p.total : 1;
     mm.fillStyle = f < 0.25 ? "#ff3b3b" : f < 0.6 ? "#ffb020" : "#ffe066";
     mm.beginPath(); mm.arc(x, z, edge ? 4 : (f < 0.25 ? 6 : 5), 0, 7); mm.fill();
@@ -526,7 +534,7 @@ function finish() {
       : `When the storm went quiet, ${d.length} villagers thought it was over and climbed down. Then the wind came back from the other side${lost(d) ? ", and a helicopter had to rescue " + (lost(d) > 1 ? "them" : "one of them") : ", and you had to race to save them"}.`; }
   if (levelIndex === 2) happened = lesson.fell ? "You went where the unknown caller said and found nobody, while real people kept waiting."
       : lesson.trusted ? "You followed the official report and found a real person who needed help." : "Two calls came in: one official, one from an unknown caller. Only one was true.";
-  if (levelIndex === 3) happened = "Nobody had Appa on a map. You found him because he stayed with his boat and kept flashing his torch.";
+  if (levelIndex === 3) happened = "You found Appa because he stayed with his boat and kept flashing his torch: a fisherman saw the light and reported where it was.";
   $("resLearn").innerHTML = L ? `<div class="lkick">🎓 What just happened</div><h3>${esc(L.title)}</h3><p class="lnote">${esc(happened)}</p>`
     + `<p>${esc(L.rule)} <span class="lsrc">Source: ${esc(L.src)}</span></p>`
     + (last ? `<p class="lfin">${esc(FINALE)}</p><p>And you did all of this without your hands, just like Mira. Many people live this way every day, so games, apps and buildings should be designed for them too.</p>` : "") : "";
@@ -607,6 +615,7 @@ function updatePlay(dt, t) {
   }
   // Leela checks in on the radio now and then (an LLM on the laptop writes each line)
   updateLessons(dt, t);
+  if (lesson.appa && lesson.appa.state === "waiting") { game.hudT = (game.hudT || 0) + dt; if (game.hudT > 0.5) { game.hudT = 0; updateHUD(); } }
   game.radioT += dt;
   if (game.radioT > 45) { game.radioT = 0; radio("checkin"); }
 
