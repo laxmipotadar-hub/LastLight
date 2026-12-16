@@ -1,0 +1,5 @@
+intel/
+desktop/
+docs/
+*.py
+requirements*.txt
