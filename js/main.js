@@ -1,14 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { LESSONS, FINALE, settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216f";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216f";
-import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216f";
+import { LESSONS, FINALE, settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216g";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216g";
+import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216g";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
   splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality, setWeatherLive,
-} from "./world.js?v=20261216f";
-import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216f";
+} from "./world.js?v=20261216g";
+import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216g";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216f";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216g";
 
 const $ = (id) => document.getElementById(id);
 
@@ -373,7 +373,7 @@ function openMenu() {
 function openChapters() {
   mode = "menu";
   LEVELS.forEach((lv, i) => {
-    const b = $("ch" + i), locked = i >= save.unlocked;
+    const b = $("ch" + i), locked = i >= save.unlocked && i !== LEVELS.length - 1;   // the last chapter, saving Appa, is always open
     b.disabled = locked;
     b.querySelector(".lbl").innerHTML = `${i + 1}. ${lv.name}<br><small>${locked ? "🔒 Locked" : "★".repeat(save.stars[i]) + "☆".repeat(3 - save.stars[i])}</small>`;
   });
