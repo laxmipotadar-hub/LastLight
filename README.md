@@ -25,6 +25,17 @@ A cyclone hits the fishing village of Sagarpur. Mira's father, Appa, takes his b
 - **Stars, coins and progress** saved in the browser; the relief camp on the shore grows as you rescue more people
 - **Story** told through chapter intros, radio hints from Captain Leela and lines from rescued villagers
 
+## 🎓 What players learn
+
+Each chapter teaches one real cyclone-safety lesson through play, then shows a "What you learned" screen with its source:
+
+- **Chapter 1, storm surge:** the sea pushed inland, not the wind, is the main killer. Never wade into floodwater.
+- **Chapter 2, the eye of the storm:** the storm goes calm, then the wind returns from the opposite side and pushes the boat. Never leave shelter during the calm.
+- **Chapter 3, rumours:** an unverified caller marks a fake emergency on the map. Following it costs time; ignoring it earns a bonus. Trust official sources (IMD, NDMA).
+- **Ending:** Odisha 1999 vs Cyclone Phailin 2013, the same coast, where early warning and evacuation cut deaths from over 10,000 to fewer than 100.
+
+Sources: Government of Odisha, WHO, IMD, NDMA, Northern Territory Emergency Service, World Bank.
+
 ## ⚡ Intel AI PC mode (OpenVINO on the NPU, Arc GPU, Core Ultra CPU)
 
 On an Intel Core Ultra laptop, Last Light uses all three engines of the chip:

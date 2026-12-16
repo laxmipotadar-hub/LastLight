@@ -7,7 +7,7 @@
 <meta name="description" content="A 3D rescue game you play with head movement only. Built for Game for Good 2026, AccessQuest track.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=20261216d">
+<link rel="stylesheet" href="css/style.css?v=20261216e">
 <script>
   window.addEventListener("error", (e) => { const d = document.getElementById("loadErr"); if (d) { d.style.display = "block"; d.textContent = "Something failed to load: " + (e.message || "") + " (press Ctrl+Shift+R to reload)"; } });
 </script>
@@ -171,6 +171,12 @@
 <!-- Resume countdown -->
 <div class="screen" id="sCount"><div id="countdown">3</div></div>
 
+<!-- What you learned (shown before the results) -->
+<div class="screen" id="sLearn">
+  <div id="resLearn"></div>
+  <div class="row"><button class="btn" data-act="learnNext"><div class="fill"></div><span class="lbl">Continue ▶</span></button></div>
+</div>
+
 <!-- Results -->
 <div class="screen" id="sResults">
   <h2 id="resTitle">All safe!</h2>
@@ -188,6 +194,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=20261216d"></script>
+<script type="module" src="js/main.js?v=20261216e"></script>
 </body>
 </html>

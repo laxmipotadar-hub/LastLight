@@ -8,9 +8,9 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { sfx } from "./audio.js?v=20261216d";
-import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261216d";
-import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261216d";
+import { sfx } from "./audio.js?v=20261216e";
+import { makeCharacter, animateCharacter, setPose } from "./characters.js?v=20261216e";
+import { MAP, LAKES, RIVER_POINTS, groundH, isWater, makeTerrainMesh, makeForest, bankSpots, makeMapCanvas, makeDepthTexture, noise, shoreSpots } from "./terrain.js?v=20261216e";
 export { groundH, isWater, MAP };
 export { THREE };
 
@@ -699,6 +699,10 @@ export function updateWorld(dt, t, focus) {
 }
 window.__lastlightStrike = () => { nextFlash = 0; };   // debug helper for testing
 export function strike() { nextFlash = 0; }
+// live weather change without rebuilding the sky (used for the eye of the storm)
+export function setWeatherLive(rain, thun, waves) {
+  rainAmount = rain; thunder = thun; nextFlash = thun ? thun[0] : 0; waveScale = waves; waterUniforms.uScale.value = waves;
+}
 // Eye-gaze searchlight (Intel mode): yaw in radians relative to the boat, + = left. Smoothly follows the eyes.
 let beamYaw = 0;
 export function aimSearchlight(yaw, dt) {

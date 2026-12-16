@@ -33,6 +33,7 @@ export const LEVELS = [
       fogColor: 0x5f5d72, fogDensity: 0.0026, waterColor: 0x12324a, shallowColor: 0x2f8c8a, rain: 0.65, storm: false, thunder: [28, 55], showSky: true, searchlight: 1, bloom: 0.45, waves: 0.8, stars: 0.55 },
     whistles: false,
     story: [
+      "Weather alert: ORANGE, be prepared. A cyclone is coming, and it will push the sea inland.",
       "Chapter 1: First Waters. Arjun's rig is ready, and the river is waiting.",
       "Turn or tilt your head to steer. Bend down to go fast. Open your mouth to stop.",
     ],
@@ -46,6 +47,7 @@ export const LEVELS = [
       fogColor: 0x46505f, fogDensity: 0.0032, waterColor: 0x0d2838, shallowColor: 0x22636a, rain: 1, storm: true, thunder: [14, 30], showSky: true, searchlight: 1, bloom: 0.5, waves: 1.5, stars: 0 },
     whistles: false,
     story: [
+      "Weather alert: RED, take action. The cyclone is here.",
       "Appa's last radio call came from the flooded village.",
       "The water is full of logs and broken roofs.",
       "Chapter 2: The Debris Field. Eight people are stranded across the valley. Drop them at the shore camp or the floating aid raft.",
@@ -60,6 +62,7 @@ export const LEVELS = [
       fogColor: 0x6a7682, fogDensity: 0.017, waterColor: 0x1a3442, shallowColor: 0x3b7276, rain: 0.45, storm: false, thunder: [35, 65], showSky: false, searchlight: 2, bloom: 0.55, waves: 0.6, stars: 0 },
     whistles: true,
     story: [
+      "The storm has passed, but the radio is full of rumours. Trust only official news.",
       "Near the reef, a thick fog rolls in.",
       "You can barely see the bow of your own boat.",
       "Chapter 3: Fog Bank. Listen for whistles. Use headphones: sound tells you which way to turn.",
@@ -87,3 +90,20 @@ export function storeSave() {
 }
 
 export function upValue(part) { return UPGRADES[part].values[save.up[part]]; }
+
+// What each chapter teaches about cyclones and floods. Every fact names its source.
+export const LESSONS = [
+  { title: "Storm surge: the sea is the real danger", facts: [
+    ["Most cyclone deaths are caused by the sea pushed inland by the storm, called a storm surge, not by the wind. Before warning systems, drowning in storm surges caused about 90% of cyclone deaths.", "Odisha Review, Government of Odisha"],
+    ["Never walk or wade through floodwater: even shallow, moving water can knock you over. If you are stuck on a roof or high ground, stay there until help arrives.", "WHO; National Geographic"],
+  ] },
+  { title: "The eye of the storm is a trap", facts: [
+    ["In the middle of a cyclone there is a calm patch called the eye. It is not the end: violent winds come back, from the opposite direction.", "Northern Territory Emergency Service"],
+    ["Don't leave a shelter during the calm, and stay inside until officials say it is safe. Don't touch loose or hanging wires: they may carry electricity.", "India Meteorological Department (IMD)"],
+  ] },
+  { title: "Trust official information, not rumours", facts: [
+    ["In a disaster, rumours spread fast and waste time. Follow official sources: radio, TV, IMD and the National Disaster Management Authority (NDMA).", "NDMA"],
+    ["IMD warnings use four colours. Green: no action needed. Yellow: watch and stay updated. Orange: be prepared. Red: take action.", "India Meteorological Department (IMD)"],
+  ] },
+];
+export const FINALE = "The same coast, two cyclones. Odisha, 1999: a super cyclone killed more than 10,000 people, and warnings came about 2 days ahead. Odisha, 2013: Cyclone Phailin was almost as strong, but warnings came 4 days ahead, close to 1 million people were moved to safety, and fewer than 100 died. Being warned and leaving early saves lives. (World Bank; Middle East Institute)";

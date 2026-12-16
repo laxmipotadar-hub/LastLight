@@ -1,14 +1,14 @@
 // Game flow, gameplay, HUD and hands-free menus.
-import { settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216d";
-import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216d";
-import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216d";
+import { LESSONS, FINALE, settings, LEVELS, UPGRADES, save, storeSave, upValue, storeSettings, SETTING_DEFAULTS, loadedExtra } from "./config.js?v=20261216e";
+import { audio, tone, sfx, startLoops, updateLoops, startMusic, setMusic, musicEnabled, setVolume } from "./audio.js?v=20261216e";
+import { head, calib, startHead, startIntel, stopHead, stopIntel, pollHead, headSteer, headPitch, headSpeed, steerSignal, gazeSteer } from "./head.js?v=20261216e";
 import {
   THREE, camera, setAtmosphere, waveH, DOCK, DOCKS, groundH, isWater, MAP, mapCanvas, showCamp, boat, boatVis, seatModels, showUpgrades,
-  splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality,
-} from "./world.js?v=20261216d";
-import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216d";
+  splash, emitWake, hitFlash, buildLevel, updateWorld, renderWorld, aimSearchlight, setQuality, getQuality, setWeatherLive,
+} from "./world.js?v=20261216e";
+import { ai, detectGPU, showBoot, finishBoot, cancelBoot, resetLevelStats, toggleCompact, updateIntelHUD, intelSummary, requestRadio, setRadioSink, genaiReady } from "./intel.js?v=20261216e";
 
-import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216d";
+import { playCinematic, skipCinematic, updateCinematic, cine } from "./cinematic.js?v=20261216e";
 
 const $ = (id) => document.getElementById(id);
 
@@ -45,7 +45,60 @@ function startLevel(i) {
   seatModels.forEach((s) => (s.visible = false));
   showUpgrades(save.up); showCamp(save.rescued);
   resetLevelStats(); game.radioT = 0; game.comfort = null; game.lastHitRadio = -99;
+  lesson = { surge: false, eye: 0, eyeT: 0, rumour: null, rumourDone: false, fell: false, trusted: false };
   updateHUD();
+}
+
+// ---------------------------------------------------------------- cyclone lessons, played not read
+let lesson = {};
+function findWaterAway(minD) {   // a water spot far from the boat, for the rumour
+  for (let k = 0; k < 60; k++) {
+    const a = Math.random() * Math.PI * 2, d = minD + Math.random() * 80;
+    const x = boat.position.x + Math.sin(a) * d, z = boat.position.z + Math.cos(a) * d;
+    if (x > MAP.x0 + 30 && x < MAP.x1 - 30 && z > MAP.z0 + 30 && z < 60 && isWater(x, z) && isWater(x + 4, z) && isWater(x - 4, z)) return { x, z };
+  }
+  return null;
+}
+function pushBoat(wx, wz, dt) {   // the wind drifts the boat, but never onto land
+  const nx = boat.position.x + wx * dt, nz = boat.position.z + wz * dt;
+  if (isWater(nx, nz)) { boat.position.x = nx; boat.position.z = nz; }
+}
+function updateLessons(dt) {
+  const t = game.time;
+  if (levelIndex === 0 && !lesson.surge && t > 9) {   // storm surge
+    lesson.surge = true; toast("🌊 Storm surge: the sea is pushing inland", 3200);
+    say("Leela", "See how high the water is? That's the storm surge. The sea is pushed onto the land, and it's more dangerous than the wind. Never wade into it.", 7500);
+  }
+  if (levelIndex === 1) {   // the eye of the storm
+    const a = level.atmo;
+    if (lesson.eye === 0) { pushBoat(0.9, 0, dt); if (t > 70) { lesson.eye = 1; lesson.eyeT = 0; setWeatherLive(0.08, null, 0.35);
+      toast("☀ The storm has gone quiet", 2500);
+      say("Leela", "It's calm, but don't be fooled. This is the eye of the cyclone. The wind will come back from the other side. Nobody leaves their shelter!", 8000); } }
+    else if (lesson.eye === 1) { lesson.eyeT += dt; if (lesson.eyeT > 18) { lesson.eye = 2; lesson.eyeT = 0; setWeatherLive(1, [5, 11], a.waves * 1.3);
+      toast("💨 The wind is back, from the opposite side!", 3000); if (settings.shake) game.shake = 0.4; hitFlash(0.3);
+      say("Leela", "There it is! The back of the storm, blowing the other way. That's why you never go out during the calm.", 6500); } }
+    else if (lesson.eye === 2) { lesson.eyeT += dt; pushBoat(lesson.eyeT < 14 ? -2.4 : -0.9, 0, dt);
+      if (lesson.eyeT > 14 && lesson.eyeT - dt <= 14) setWeatherLive(a.rain, a.thunder, a.waves); }
+  }
+  if (levelIndex === 2) {   // rumour versus official information
+    if (!lesson.rumour && !lesson.rumourDone && t > 35) {
+      const spot = findWaterAway(140);
+      if (spot) { lesson.rumour = { ...spot, t: 0 };
+        say("Unknown caller 📞", "Everyone's trapped over there! Go now, forget the others!", 4500);
+        setTimeout(() => mode === "play" && say("Leela", "Mira, that caller isn't verified, and nobody official reported people there. Rumours waste time in a disaster. Check first.", 8000), 4800);
+        toast("❓ Unverified call: marked on the map", 3000); } else lesson.rumourDone = true;
+    }
+    const r = lesson.rumour;
+    if (r) { r.t += dt;
+      if (Math.hypot(r.x - boat.position.x, r.z - boat.position.z) < 14) {
+        lesson.rumour = null; lesson.rumourDone = true; lesson.fell = true; game.penalty += 15;
+        toast("Nobody here. It was a rumour. −15 s", 3200); say("Leela", "Nobody's there. That's how rumours cost lives: they pull help away from people who really need it.", 6500);
+      } else if (r.t > 75) {
+        lesson.rumour = null; lesson.rumourDone = true; lesson.trusted = true; game.coins += 10; sfx.coin();
+        toast("✔ You trusted official information +10", 3000); say("Leela", "Good call, Mira. That report was false. You stayed with the people who really needed you.", 6000); updateHUD();
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------- HUD
@@ -104,6 +157,7 @@ function drawMinimap() {
   const cs = Math.cos(game.heading), sn = Math.sin(game.heading);
   const toM = (x, z) => { const dx = (x - boat.position.x) * s, dz = (z - boat.position.z) * s; let px = dx * cs - dz * sn, pz = dx * sn + dz * cs;
     const d = Math.hypot(px, pz), edge = d > R; if (edge) { px *= R / d; pz *= R / d; } return [c + px, c + pz, edge]; };
+  if (lesson.rumour) { const [x, z] = toM(lesson.rumour.x, lesson.rumour.z); mm.fillStyle = "#c792ff"; mm.font = "bold 16px sans-serif"; mm.textAlign = "center"; mm.textBaseline = "middle"; mm.fillText("?", x, z); }
   for (const d of DOCKS) { const [x, z] = toM(d.x, d.z); mm.fillStyle = "#3ddc84"; mm.beginPath(); mm.arc(x, z, 6, 0, 7); mm.fill(); }
   for (const p of people) if (p.state === "waiting") {
     const [x, z, edge] = toM(p.x, p.z), f = isFinite(p.total) ? p.distress / p.total : 1;
@@ -116,7 +170,7 @@ function drawMinimap() {
 }
 
 // ---------------------------------------------------------------- screens and dwell-to-select buttons
-const screens = ["sSettings", "sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults", "sCine", "sIntel"];
+const screens = ["sSettings", "sTitle", "sLoad", "sCalib", "sMenu", "sChapters", "sGarage", "sStory", "sPause", "sCount", "sResults", "sCine", "sIntel", "sLearn"];
 function show(id) {
   screens.forEach((s) => $(s).classList.toggle("show", s === id));
   $("hud").style.display = (id === null || id === "sPause" || id === "sCount") ? "block" : "none";
@@ -219,6 +273,7 @@ function activate(btn) {
   else if (act === "skipCine") skipCinematic();
   else if (act === "continue") openChapter(Math.min(save.unlocked, LEVELS.length) - 1);
   else if (act === "chapters") openChapters();
+  else if (act === "learnNext") show("sResults");
   else if (act === "garage") openGarage();
   else if (act === "back") openMenu();
   else if (act.startsWith("ch:")) openChapter(+act.slice(3));
@@ -425,8 +480,12 @@ function finish() {
   $("resIntel").innerHTML = head.source === "intel" ? intelSummary() : ""; $("resIntel").style.display = head.source === "intel" ? "block" : "none";
   const last = levelIndex >= LEVELS.length - 1;
   $("nextBtn").style.display = last ? "none" : "";
+  const L = LESSONS[levelIndex], note = levelIndex === 2 ? (lesson.fell ? "You followed the rumour and lost 15 seconds. In a real flood, that time saves lives." : lesson.trusted ? "You ignored the rumour and stayed with real survivors. Well done." : "") : "";
+  $("resLearn").innerHTML = L ? `<div class="lkick">🎓 What you learned</div><h3>${esc(L.title)}</h3>` + (note ? `<p class="lnote">${esc(note)}</p>` : "")
+    + L.facts.map(([f, src]) => `<p>${esc(f)} <span class="lsrc">Source: ${esc(src)}</span></p>`).join("")
+    + (last ? `<p class="lfin">${esc(FINALE)}</p><p>You also played this whole game without using your hands. Many people live this way every day, so games, apps and buildings should be designed for them too.</p>` : "") : "";
   $("resEnd").textContent = last ? "You finished the demo! Appa is still out there: Chapters 4 to 6 are coming." : "";
-  sfx.dock(); show("sResults");
+  sfx.dock(); show($("resLearn").innerHTML ? "sLearn" : "sResults");
 }
 
 // ---------------------------------------------------------------- gameplay
@@ -501,6 +560,7 @@ function updatePlay(dt, t) {
     } else if (c.t <= 0) { game.comfort = null; $("smilePrompt").style.display = "none"; }
   }
   // Leela checks in on the radio now and then (an LLM on the laptop writes each line)
+  updateLessons(dt);
   game.radioT += dt;
   if (game.radioT > 45) { game.radioT = 0; radio("checkin"); }
 
@@ -622,7 +682,7 @@ function updateCamera(dt) {
 
 // ---------------------------------------------------------------- main loop
 const CALSPEED = +(new URLSearchParams(location.search).get("calspeed") || 1);   // test hook
-window.__ll = { game, head, calib, ai, people: () => people, boat, setMode: (m) => (mode = m) };     // debug handle for automated tests
+window.__ll = { game, head, calib, ai, people: () => people, boat, setMode: (m) => (mode = m), lesson: () => lesson, startLevel, finish };     // debug handle for automated tests
 startLevel(0);
 detectGPU();
 setVolume(settings.volume);

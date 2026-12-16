@@ -2,13 +2,13 @@
 // the village, a goodbye on the pier, the cyclone, Appa leaving, the flood,
 // Mira's house collapsing, her plea at the relief camp, Arjun building the boat,
 // Captain Leela on the radio, and the launch.
-import { LEVELS, settings } from "./config.js?v=20261216d";
-import { tone, sfx } from "./audio.js?v=20261216d";
-import { makeCharacter, animateCharacter, setPose, setTalking, portraitSVG, CAST } from "./characters.js?v=20261216d";
+import { LEVELS, settings } from "./config.js?v=20261216e";
+import { tone, sfx } from "./audio.js?v=20261216e";
+import { makeCharacter, animateCharacter, setPose, setTalking, portraitSVG, CAST } from "./characters.js?v=20261216e";
 import {
   THREE, scene, camera, setAtmosphere, boat, boatVis, miraOnBoat, buildLevel, showCamp, strike, sparks, hitFlash,
   lighthouse, makeHouse, stdMat, glowMat, groundH, waveH, setDockMarkers,
-} from "./world.js?v=20261216d";
+} from "./world.js?v=20261216e";
 
 const $ = (id) => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
